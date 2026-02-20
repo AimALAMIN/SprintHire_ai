@@ -1,6 +1,6 @@
-# SprintHire AI 🚀
+# SprintHire 🚀
 
-**SprintHire AI** is a next-generation, AI-driven recruitment and career preparation platform. It provides candidates with real-time feedback on their resumes by mapping their skills against target job descriptions and will soon feature an autonomous voice-driven technical interview engine.
+**SprintHire** is a next-generation, AI-driven recruitment and career preparation platform. It provides candidates with real-time feedback on their resumes by mapping their skills against target job descriptions and will soon feature an autonomous voice-driven technical interview engine.
 
 Our goal is to standardize the hiring process, strip out bias, and let candidates know exactly where their skills align with industry standards before they ever step into a real interview.
 
@@ -54,18 +54,18 @@ The project is split into two main directories: `/frontend` and `/backend`. You 
    ```bash
    cd SprintHire_ai/backend
    ```
-2. Create and activate a Python virtual environment:
+2. Create and activate a Python virtual environment using `uv`:
    ```bash
-   python -m venv .venv
+   uv venv
    
    # For Windows:
    .\.venv\Scripts\activate
    # For macOS/Linux:
    source .venv/bin/activate
    ```
-3. Install the required Python dependencies:
+3. Install the required Python dependencies using `uv pip`:
    ```bash
-   pip install -r requirements.txt
+   uv pip install -r requirements.txt
    ```
 4. Create a `.env` file in the root of the `backend` directory (alongside `manage.py`) and add your API keys:
    ```env
@@ -119,7 +119,7 @@ The project is split into two main directories: `/frontend` and `/backend`. You 
 
 ## 🏃‍♂️ How to Run the App Locally
 
-Whenever you want to run SprintHire AI locally, you need to start **both** servers:
+Whenever you want to run SprintHire locally, you need to start **both** servers:
 
 **Terminal 1 (Backend):**
 ```powershell
