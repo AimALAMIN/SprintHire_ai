@@ -1,0 +1,279 @@
+"use client";
+
+import { useState, useEffect } from "react";
+import { supabase } from "@/lib/supabase";
+import { Upload, FileText, Briefcase, Zap, CheckCircle2, ChevronRight, AlertCircle, UserCircle } from "lucide-react";
+import { useRouter } from "next/navigation";
+import SidebarLayout from "@/components/SidebarLayout";
+
+export default function DashboardPage() {
+    const [file, setFile] = useState<File | null>(null);
+    const [jd, setJd] = useState("");
+    const [analyzing, setAnalyzing] = useState(false);
+    const [result, setResult] = useState<any>(null);
+    const [error, setError] = useState<string | null>(null);
+    const [isDragging, setIsDragging] = useState(false);
+
+    const handleDragOver = (e: React.DragEvent) => {
+        e.preventDefault();
+        setIsDragging(true);
+    };
+
+    const handleDragLeave = (e: React.DragEvent) => {
+        e.preventDefault();
+        setIsDragging(false);
+    };
+
+    const handleDrop = (e: React.DragEvent) => {
+        e.preventDefault();
+        setIsDragging(false);
+        if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+            setFile(e.dataTransfer.files[0]);
+        }
+    };
+
+    const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+        if (e.target.files && e.target.files[0]) {
+            setFile(e.target.files[0]);
+        }
+    };
+
+    const handleAnalyze = async () => {
+        if (!file || !jd) {
+            setError("Please provide both a resume and a job description.");
+            return;
+        }
+        setError(null);
+        setAnalyzing(true);
+        setResult(null);
+
+        const { data: { session } } = await supabase.auth.getSession();
+        const token = session?.access_token;
+
+        if (!token) {
+            setError("Authentication error. Please sign in again.");
+            setAnalyzing(false);
+            return;
+        }
+
+        try {
+            const formData = new FormData();
+            formData.append("resume", file);
+            formData.append("jd", jd);
+
+            const response = await fetch("http://localhost:8000/api/resume/upload/", {
+                method: "POST",
+                headers: {
+                    "Authorization": `Bearer ${token}`
+                },
+                body: formData,
+            });
+
+            if (!response.ok) {
+                const errData = await response.json().catch(() => ({}));
+                throw new Error(errData.detail || errData.error || `Server returned ${response.status}`);
+            }
+
+            const data = await response.json();
+            setResult(data);
+        } catch (err: any) {
+            console.error(err);
+            setError(err.message || "An error occurred during analysis.");
+        } finally {
+            setAnalyzing(false);
+        }
+    };
+
+    return (
+        <SidebarLayout>
+            <div className="p-4 sm:p-8">
+                <div className="max-w-6xl mx-auto space-y-8">
+                    {/* Header */}
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-slate-200 pb-6 gap-4">
+                        <div className="flex items-center gap-4">
+                            <div className="w-12 h-12 rounded-xl bg-blue-600 flex items-center justify-center shadow-md">
+                                <Zap className="w-6 h-6 text-white" />
+                            </div>
+                            <div>
+                                <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">Resume Portal</h1>
+                                <p className="text-slate-500 text-sm font-medium mt-1">Analyze candidate fit vs job requirement</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                        {/* Input Section */}
+                        <div className="space-y-6">
+                            <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm">
+                                <div className="flex items-center gap-2 mb-2">
+                                    <FileText className="w-5 h-5 text-blue-600" />
+                                    <h2 className="text-lg font-bold tracking-tight text-slate-900">1. Upload Resume</h2>
+                                </div>
+                                <p className="text-sm text-slate-500 mb-6 font-medium">Upload the candidate's PDF resume for parsing.</p>
+
+                                <label
+                                    className={`flex flex-col items-center justify-center w-full h-40 border-2 ${isDragging ? "border-blue-500 bg-blue-50" : "border-slate-200 bg-slate-50"} border-dashed rounded-xl cursor-pointer hover:bg-slate-100 transition-colors group relative`}
+                                    onDragOver={handleDragOver}
+                                    onDragLeave={handleDragLeave}
+                                    onDrop={handleDrop}
+                                >
+                                    <div className="flex flex-col items-center justify-center pt-5 pb-6 pointer-events-none">
+                                        <Upload className={`w-8 h-8 ${isDragging ? "text-blue-600" : "text-slate-400"} group-hover:text-blue-600 transition-colors mb-3`} />
+                                        <p className="mb-2 text-sm text-slate-600 font-medium">
+                                            <span className="text-blue-600 font-bold">Click to upload</span> or drag and drop
+                                        </p>
+                                        <p className="text-xs text-slate-400 font-bold tracking-wider">PDF ONLY (MAX. 5MB)</p>
+                                    </div>
+                                    <input type="file" className="hidden" accept=".pdf" onChange={handleFileChange} />
+                                </label>
+                                {file && (
+                                    <div className="mt-4 p-3 bg-blue-50 border border-blue-100 rounded-xl flex items-center gap-3">
+                                        <CheckCircle2 className="w-5 h-5 text-blue-600" />
+                                        <span className="text-sm text-blue-900 font-semibold truncate">{file.name}</span>
+                                    </div>
+                                )}
+                            </div>
+
+                            <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm">
+                                <div className="flex items-center gap-2 mb-2">
+                                    <Briefcase className="w-5 h-5 text-blue-600" />
+                                    <h2 className="text-lg font-bold tracking-tight text-slate-900">2. Job Description</h2>
+                                </div>
+                                <p className="text-sm text-slate-500 mb-6 font-medium">Paste the job requirements to evaluate against.</p>
+
+                                <textarea
+                                    value={jd}
+                                    onChange={(e) => setJd(e.target.value)}
+                                    rows={8}
+                                    className="w-full bg-slate-50 border border-slate-200 rounded-xl p-4 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white transition-all resize-none font-medium"
+                                    placeholder="Paste the job description here..."
+                                ></textarea>
+                            </div>
+
+                            {error && (
+                                <div className="p-4 bg-red-50 border border-red-200 rounded-xl flex items-start gap-3">
+                                    <AlertCircle className="w-5 h-5 text-red-600 mt-0.5 shrink-0" />
+                                    <p className="text-sm text-red-800 font-semibold">{error}</p>
+                                </div>
+                            )}
+
+                            <button
+                                onClick={handleAnalyze}
+                                disabled={analyzing || !file || !jd}
+                                className="w-full py-4 bg-blue-600 hover:bg-blue-700 disabled:bg-slate-200 disabled:text-slate-400 text-white rounded-xl font-bold flex items-center justify-center gap-2 transition-all shadow-md disabled:shadow-none tracking-wide"
+                            >
+                                {analyzing ? (
+                                    <>
+                                        <div className="w-5 h-5 border-2 border-white/40 border-t-white rounded-full animate-spin"></div>
+                                        ANALYZING FIT...
+                                    </>
+                                ) : (
+                                    <>
+                                        GENERATE GAP ANALYSIS
+                                        <ChevronRight className="w-5 h-5" />
+                                    </>
+                                )}
+                            </button>
+                        </div>
+
+                        {/* Output Section */}
+                        <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm flex flex-col h-full">
+                            <h2 className="text-lg font-bold tracking-tight text-slate-900 mb-6">Analysis Results</h2>
+
+                            {analyzing ? (
+                                <div className="flex-1 flex flex-col items-center justify-center space-y-6 text-slate-500">
+                                    <div className="relative">
+                                        <div className="w-20 h-20 border-4 border-slate-100 rounded-full"></div>
+                                        <div className="absolute top-0 left-0 w-20 h-20 border-4 border-blue-600 rounded-full border-t-transparent animate-spin"></div>
+                                        <div className="absolute inset-0 flex items-center justify-center">
+                                            <Zap className="w-8 h-8 text-blue-600 animate-pulse" />
+                                        </div>
+                                    </div>
+                                    <div className="text-center">
+                                        <p className="font-bold text-slate-800">Extracting entity mapping...</p>
+                                        <p className="text-sm mt-1 font-medium">Comparing skills using our AI engine</p>
+                                    </div>
+                                </div>
+                            ) : result ? (
+                                <div className="space-y-6 flex-1">
+                                    {/* Score Card */}
+                                    <div className="bg-slate-50 border border-slate-200 rounded-xl p-6 flex items-center justify-between">
+                                        <div>
+                                            <p className="text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">Overall Match</p>
+                                            <p className="text-slate-600 text-sm font-medium">Based on skill semantic similarity</p>
+                                        </div>
+                                        <div className="flex items-baseline gap-1">
+                                            <span className="text-5xl font-black text-blue-600">
+                                                {result.overall_match_score}
+                                            </span>
+                                            <span className="text-xl font-bold text-slate-400">%</span>
+                                        </div>
+                                    </div>
+
+                                    {/* Capabilities */}
+                                    <div className="space-y-6">
+                                        <div>
+                                            <h3 className="text-xs font-bold text-emerald-600 uppercase tracking-wider mb-3 flex items-center gap-2">
+                                                <div className="w-2 h-2 rounded-full bg-emerald-500"></div> Strong Matches
+                                            </h3>
+                                            <div className="flex flex-wrap gap-2">
+                                                {result.strong_skills.map((skill: string, i: number) => (
+                                                    <span key={i} className="px-3 py-1.5 bg-emerald-50 border border-emerald-200 text-emerald-700 text-sm font-semibold rounded-lg shadow-sm">
+                                                        {skill}
+                                                    </span>
+                                                ))}
+                                            </div>
+                                        </div>
+
+                                        {result.partial_match && result.partial_match.length > 0 && (
+                                            <div>
+                                                <h3 className="text-xs font-bold text-amber-600 uppercase tracking-wider mb-3 flex items-center gap-2">
+                                                    <div className="w-2 h-2 rounded-full bg-amber-500"></div> Partial Matches
+                                                </h3>
+                                                <div className="flex flex-wrap gap-2">
+                                                    {result.partial_match.map((skill: string, i: number) => (
+                                                        <span key={i} className="px-3 py-1.5 bg-amber-50 border border-amber-200 text-amber-700 text-sm font-semibold rounded-lg shadow-sm">
+                                                            {skill}
+                                                        </span>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        )}
+
+                                        <div>
+                                            <h3 className="text-xs font-bold text-red-600 uppercase tracking-wider mb-3 flex items-center gap-2">
+                                                <div className="w-2 h-2 rounded-full bg-red-500"></div> Critical Gaps
+                                            </h3>
+                                            <div className="flex flex-wrap gap-2">
+                                                {result.missing_skills.map((skill: string, i: number) => (
+                                                    <span key={i} className="px-3 py-1.5 bg-red-50 border border-red-200 text-red-700 text-sm font-semibold rounded-lg shadow-sm">
+                                                        {skill}
+                                                    </span>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div className="border-t border-slate-200 pt-6 mt-6">
+                                        <button className="w-full py-4 bg-slate-900 hover:bg-slate-800 text-white rounded-xl font-bold transition-colors text-sm tracking-wide shadow-md">
+                                            PROCEED TO ADAPTIVE INTERVIEW
+                                        </button>
+                                        <p className="text-xs text-center text-slate-500 font-medium mt-3">This will start your customized AI interview.</p>
+                                    </div>
+
+                                </div>
+                            ) : (
+                                <div className="flex-1 flex flex-col items-center justify-center text-slate-400">
+                                    <div className="w-16 h-16 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-center mb-4 text-slate-400">
+                                        <FileText className="w-8 h-8" />
+                                    </div>
+                                    <p className="text-sm font-semibold tracking-wide text-slate-500">Awaiting candidate credentials.</p>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </SidebarLayout>
+    );
+}
