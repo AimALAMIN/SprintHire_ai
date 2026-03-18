@@ -1,21 +1,59 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import SidebarLayout from "@/components/SidebarLayout";
-import { User, Phone, Mail, Link as LinkIcon, Github, Linkedin, Calendar, BadgeInfo, Save } from "lucide-react";
+import { User, Phone, Mail, Link as LinkIcon, Github, Linkedin, Calendar, BadgeInfo, Save, AlertCircle } from "lucide-react";
+import { supabase } from "@/lib/supabase";
 
 export default function ProfilePage() {
     const [loading, setLoading] = useState(false);
+    const [fetching, setFetching] = useState(true);
+    const [error, setError] = useState<string | null>(null);
     const [formData, setFormData] = useState({
-        fullName: "",
+        full_name: "",
         age: "",
         gender: "",
-        phone: "",
-        linkedin: "",
-        github: "",
-        portfolio: "",
+        phone_number: "",
+        linkedin_url: "",
+        github_url: "",
+        portfolio_url: "",
         bio: "",
     });
+
+    useEffect(() => {
+        const fetchProfile = async () => {
+            const { data: { session } } = await supabase.auth.getSession();
+            if (!session) return;
+
+            try {
+                const response = await fetch("http://localhost:8000/api/auth/profile/", {
+                    method: "GET",
+                    headers: {
+                        "Authorization": `Bearer ${session.access_token}`
+                    }
+                });
+                if (response.ok) {
+                    const data = await response.json();
+                    setFormData({
+                        full_name: data.full_name || "",
+                        age: data.age !== null ? String(data.age) : "",
+                        gender: data.gender || "",
+                        phone_number: data.phone_number || "",
+                        linkedin_url: data.linkedin_url || "",
+                        github_url: data.github_url || "",
+                        portfolio_url: data.portfolio_url || "",
+                        bio: data.bio || "",
+                    });
+                }
+            } catch (err) {
+                console.error("Error fetching profile:", err);
+            } finally {
+                setFetching(false);
+            }
+        };
+
+        fetchProfile();
+    }, []);
 
     const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
         setFormData({ ...formData, [e.target.name]: e.target.value });
@@ -24,12 +62,51 @@ export default function ProfilePage() {
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         setLoading(true);
-        // TODO: Connect to backend or Supabase database to save profile
-        setTimeout(() => {
+        setError(null);
+
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session) {
+            setError("Session expired. Please log in again.");
             setLoading(false);
+            return;
+        }
+
+        try {
+            const response = await fetch("http://localhost:8000/api/auth/profile/", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "Authorization": `Bearer ${session.access_token}`
+                },
+                body: JSON.stringify({
+                    ...formData,
+                    age: formData.age ? parseInt(formData.age) : null
+                }),
+            });
+
+            if (!response.ok) {
+                const errData = await response.json().catch(() => ({}));
+                throw new Error(errData.detail || errData.error || "Failed to save profile");
+            }
+
             alert("Profile info saved successfully!");
-        }, 1000);
+        } catch (err: any) {
+            console.error(err);
+            setError(err.message || "An error occurred while saving.");
+        } finally {
+            setLoading(false);
+        }
     };
+
+    if (fetching) {
+        return (
+            <SidebarLayout>
+                <div className="flex items-center justify-center min-h-[60vh]">
+                    <div className="w-10 h-10 border-4 border-slate-200 border-t-blue-600 rounded-full animate-spin"></div>
+                </div>
+            </SidebarLayout>
+        );
+    }
 
     return (
         <SidebarLayout>
@@ -46,6 +123,13 @@ export default function ProfilePage() {
                         </div>
                     </div>
                 </div>
+
+                {error && (
+                    <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-xl flex items-start gap-3">
+                        <AlertCircle className="w-5 h-5 text-red-600 mt-0.5 shrink-0" />
+                        <p className="text-sm text-red-800 font-semibold">{error}</p>
+                    </div>
+                )}
 
                 <form onSubmit={handleSubmit} className="space-y-8">
                     {/* Section 1: Basic Details */}
@@ -65,8 +149,8 @@ export default function ProfilePage() {
                                     </div>
                                     <input
                                         type="text"
-                                        name="fullName"
-                                        value={formData.fullName}
+                                        name="full_name"
+                                        value={formData.full_name}
                                         onChange={handleChange}
                                         className="block w-full pl-11 pr-4 py-3 border border-slate-300 rounded-xl bg-slate-50 text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white transition-all sm:text-sm font-medium"
                                         placeholder="John Doe"
@@ -118,8 +202,8 @@ export default function ProfilePage() {
                                     </div>
                                     <input
                                         type="tel"
-                                        name="phone"
-                                        value={formData.phone}
+                                        name="phone_number"
+                                        value={formData.phone_number}
                                         onChange={handleChange}
                                         className="block w-full pl-11 pr-4 py-3 border border-slate-300 rounded-xl bg-slate-50 text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white transition-all sm:text-sm font-medium"
                                         placeholder="+1 (555) 000-0000"
@@ -147,8 +231,8 @@ export default function ProfilePage() {
                                     </div>
                                     <input
                                         type="url"
-                                        name="linkedin"
-                                        value={formData.linkedin}
+                                        name="linkedin_url"
+                                        value={formData.linkedin_url}
                                         onChange={handleChange}
                                         className="block w-full pl-11 pr-4 py-3 border border-slate-300 rounded-xl bg-slate-50 text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white transition-all sm:text-sm font-medium"
                                         placeholder="https://linkedin.com/in/username"
@@ -165,8 +249,8 @@ export default function ProfilePage() {
                                     </div>
                                     <input
                                         type="url"
-                                        name="github"
-                                        value={formData.github}
+                                        name="github_url"
+                                        value={formData.github_url}
                                         onChange={handleChange}
                                         className="block w-full pl-11 pr-4 py-3 border border-slate-300 rounded-xl bg-slate-50 text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white transition-all sm:text-sm font-medium"
                                         placeholder="https://github.com/username"
@@ -183,8 +267,8 @@ export default function ProfilePage() {
                                     </div>
                                     <input
                                         type="url"
-                                        name="portfolio"
-                                        value={formData.portfolio}
+                                        name="portfolio_url"
+                                        value={formData.portfolio_url}
                                         onChange={handleChange}
                                         className="block w-full pl-11 pr-4 py-3 border border-slate-300 rounded-xl bg-slate-50 text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white transition-all sm:text-sm font-medium"
                                         placeholder="https://myportfolio.com"

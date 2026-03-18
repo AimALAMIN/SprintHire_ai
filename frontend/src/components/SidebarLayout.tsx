@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import {
@@ -14,7 +15,10 @@ import {
     Menu,
     X,
     ChevronDown,
-    User
+    ChevronRight,
+    User,
+    FileEdit,
+    ScanSearch
 } from "lucide-react";
 
 export default function SidebarLayout({ children }: { children: React.ReactNode }) {
@@ -23,12 +27,21 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
     const [userEmail, setUserEmail] = useState<string | null>(null);
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
     const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
+    const [resumePortalOpen, setResumePortalOpen] = useState(false);
+
+    const isResumeRoute = pathname.startsWith("/resume");
+
+    useEffect(() => {
+        if (isResumeRoute) {
+            setResumePortalOpen(true);
+        }
+    }, [isResumeRoute]);
 
     useEffect(() => {
         const checkUser = async () => {
             const { data: { session } } = await supabase.auth.getSession();
             if (!session) {
-                router.push("/login"); // Force unauthenticated users back to login
+                router.push("/login");
             } else {
                 setUserEmail(session.user.email || "User");
             }
@@ -55,16 +68,49 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
                 <User className="w-5 h-5" />
                 My Personal Info
             </Link>
-            <Link
-                href="/dashboard"
-                className={`px-4 py-3 rounded-xl text-sm font-semibold flex items-center gap-3 transition-colors ${isActive("/dashboard")
-                    ? "bg-blue-50 text-blue-700"
-                    : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
-                    }`}
-            >
-                <LayoutDashboard className="w-5 h-5" />
-                Resume Portal
-            </Link>
+
+            {/* Resume Portal Accordion */}
+            <div>
+                <button
+                    onClick={() => setResumePortalOpen(!resumePortalOpen)}
+                    className={`w-full px-4 py-3 rounded-xl text-sm font-semibold flex items-center gap-3 transition-colors ${isResumeRoute
+                        ? "bg-blue-50 text-blue-700"
+                        : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                        }`}
+                >
+                    <LayoutDashboard className="w-5 h-5" />
+                    <span className="flex-1 text-left">Resume Portal</span>
+                    <ChevronDown className={`w-4 h-4 transition-transform duration-200 ${resumePortalOpen ? "rotate-0" : "-rotate-90"}`} />
+                </button>
+                <div
+                    className={`overflow-hidden transition-all duration-200 ease-in-out ${resumePortalOpen ? "max-h-40 opacity-100" : "max-h-0 opacity-0"
+                        }`}
+                >
+                    <div className="ml-4 mt-1 space-y-1 border-l-2 border-slate-200 pl-3">
+                        <Link
+                            href="/resume/builder"
+                            className={`px-3 py-2.5 rounded-lg text-sm font-medium flex items-center gap-2.5 transition-colors ${isActive("/resume/builder")
+                                ? "bg-blue-50 text-blue-700 font-semibold"
+                                : "text-slate-500 hover:bg-slate-50 hover:text-slate-800"
+                                }`}
+                        >
+                            <FileEdit className="w-4 h-4" />
+                            Resume Builder
+                        </Link>
+                        <Link
+                            href="/resume/analyzer"
+                            className={`px-3 py-2.5 rounded-lg text-sm font-medium flex items-center gap-2.5 transition-colors ${isActive("/resume/analyzer")
+                                ? "bg-blue-50 text-blue-700 font-semibold"
+                                : "text-slate-500 hover:bg-slate-50 hover:text-slate-800"
+                                }`}
+                        >
+                            <ScanSearch className="w-4 h-4" />
+                            Resume Analyzer
+                        </Link>
+                    </div>
+                </div>
+            </div>
+
             <Link
                 href="/interview"
                 className={`px-4 py-3 rounded-xl text-sm font-semibold flex items-center gap-3 transition-colors ${isActive("/interview")
@@ -102,12 +148,16 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
         <div className="min-h-screen bg-slate-50 flex font-sans">
             {/* Desktop Sidebar */}
             <aside className="hidden md:flex flex-col w-72 bg-white border-r border-slate-200 fixed h-full z-40">
-                <div className="p-6 border-b border-slate-200">
-                    <Link href="/" className="flex items-center gap-3">
-                        <div className="w-12 h-12 rounded-xl bg-blue-600 flex items-center justify-center shadow-sm shrink-0">
-                            <span className="text-white font-extrabold text-2xl leading-none">S</span>
-                        </div>
-                        <span className="font-extrabold text-3xl tracking-tight text-slate-900">SprintHire</span>
+                <div className="px-4 py-6 border-b border-slate-200">
+                    <Link href="/" className="flex items-center">
+                        <Image
+                            src="/main-logo.png"
+                            alt="SprintHire"
+                            width={380}
+                            height={120}
+                            className="h-auto w-auto max-h-20 object-contain"
+                            priority
+                        />
                     </Link>
                 </div>
                 <div className="flex-1 overflow-y-auto py-6 px-4 space-y-2">
@@ -120,12 +170,15 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
                 <div className="md:hidden fixed inset-0 z-50 flex">
                     <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm" onClick={() => setMobileMenuOpen(false)}></div>
                     <aside className="relative w-72 max-w-[80%] bg-white h-full flex flex-col shadow-2xl">
-                        <div className="p-6 border-b border-slate-200 flex items-center justify-between">
-                            <Link href="/" className="flex items-center gap-3">
-                                <div className="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center shadow-sm">
-                                    <span className="text-white font-extrabold text-xl leading-none">S</span>
-                                </div>
-                                <span className="font-extrabold text-2xl tracking-tight text-slate-900">SprintHire</span>
+                        <div className="px-4 py-6 border-b border-slate-200 flex items-center justify-between">
+                            <Link href="/" className="flex items-center">
+                                <Image
+                                    src="/main-logo.png"
+                                    alt="SprintHire"
+                                    width={200}
+                                    height={50}
+                                    className="h-auto w-auto max-h-16 object-contain"
+                                />
                             </Link>
                             <button onClick={() => setMobileMenuOpen(false)} className="p-2 text-slate-500">
                                 <X className="w-6 h-6" />

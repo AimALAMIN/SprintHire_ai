@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { LayoutDashboard, Mic, Briefcase, GraduationCap, UserCircle, ChevronDown, LogOut } from "lucide-react";
 import { supabase } from "@/lib/supabase";
@@ -35,17 +36,21 @@ export default function Navbar() {
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
                 <div className="flex justify-between items-center h-16">
                     <div className="flex items-center gap-8">
-                        <Link href="/" className="flex items-center gap-3">
-                            <div className="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center shadow-sm">
-                                <span className="text-white font-extrabold text-xl leading-none">S</span>
-                            </div>
-                            <span className="font-extrabold text-2xl tracking-tight text-slate-900">SprintHire</span>
+                        <Link href="/" className="flex items-center">
+                            <Image
+                                src="/main-logo.png"
+                                alt="SprintHire"
+                                width={380}
+                                height={120}
+                                className="h-auto w-auto max-h-20 object-contain"
+                                priority
+                            />
                         </Link>
 
                         <div className="hidden md:flex items-center space-x-1">
                             <Link
-                                href="/dashboard"
-                                className={`px-3 py-2 rounded-lg text-sm font-semibold flex items-center gap-2 transition-colors ${isActive("/dashboard")
+                                href="/resume/builder"
+                                className={`px-3 py-2 rounded-lg text-sm font-semibold flex items-center gap-2 transition-colors ${isActive("/resume/builder")
                                     ? "bg-blue-50 text-blue-700"
                                     : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
                                     }`}

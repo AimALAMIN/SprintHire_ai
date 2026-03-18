@@ -1,12 +1,11 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { Upload, FileText, Briefcase, Zap, CheckCircle2, ChevronRight, AlertCircle, UserCircle } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { Upload, FileText, Briefcase, Zap, CheckCircle2, ChevronRight, AlertCircle } from "lucide-react";
 import SidebarLayout from "@/components/SidebarLayout";
 
-export default function DashboardPage() {
+export default function ResumeAnalyzerPage() {
     const [file, setFile] = useState<File | null>(null);
     const [jd, setJd] = useState("");
     const [analyzing, setAnalyzing] = useState(false);
@@ -95,8 +94,8 @@ export default function DashboardPage() {
                                 <Zap className="w-6 h-6 text-white" />
                             </div>
                             <div>
-                                <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">Resume Portal</h1>
-                                <p className="text-slate-500 text-sm font-medium mt-1">Analyze candidate fit vs job requirement</p>
+                                <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">Resume Analyzer</h1>
+                                <p className="text-slate-500 text-sm font-medium mt-1">Upload your resume & job description to get AI-powered gap analysis</p>
                             </div>
                         </div>
                     </div>
@@ -109,7 +108,7 @@ export default function DashboardPage() {
                                     <FileText className="w-5 h-5 text-blue-600" />
                                     <h2 className="text-lg font-bold tracking-tight text-slate-900">1. Upload Resume</h2>
                                 </div>
-                                <p className="text-sm text-slate-500 mb-6 font-medium">Upload the candidate's PDF resume for parsing.</p>
+                                <p className="text-sm text-slate-500 mb-6 font-medium">Upload the candidate&apos;s PDF resume for parsing.</p>
 
                                 <label
                                     className={`flex flex-col items-center justify-center w-full h-40 border-2 ${isDragging ? "border-blue-500 bg-blue-50" : "border-slate-200 bg-slate-50"} border-dashed rounded-xl cursor-pointer hover:bg-slate-100 transition-colors group relative`}
