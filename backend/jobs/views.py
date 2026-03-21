@@ -1,0 +1,226 @@
+import json
+import os
+import PyPDF2
+import google.generativeai as genai
+
+from rest_framework import generics, status, views
+from rest_framework.response import Response
+from rest_framework.permissions import IsAuthenticated
+from .models import CompanyProfile, Job, Application
+from .serializers import CompanyProfileSerializer, JobSerializer, ApplicationSerializer
+
+api_key = os.getenv("GEMINI_API_KEY")
+if api_key:
+    genai.configure(api_key=api_key)
+
+# ---------------- COMPANY ENDPOINTS ----------------
+
+def get_company_name(user):
+    if user.email:
+        try:
+            domain = user.email.split('@')[1]
+            if domain in ['gmail.com', 'yahoo.com', 'hotmail.com']:
+                return f"{user.email.split('@')[0].title()} LLC"
+            return domain.split('.')[0].title()
+        except Exception:
+            pass
+    return f"Company-{user.username[:6]}"
+
+class CompanyProfileView(generics.RetrieveUpdateAPIView):
+    serializer_class = CompanyProfileSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_object(self):
+        profile, created = CompanyProfile.objects.get_or_create(
+            user=self.request.user,
+            defaults={'name': get_company_name(self.request.user)}
+        )
+        return profile
+
+class CompanyJobListView(generics.ListCreateAPIView):
+    serializer_class = JobSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        try:
+            return Job.objects.filter(company=self.request.user.company_profile)
+        except CompanyProfile.DoesNotExist:
+            return Job.objects.none()
+
+    def perform_create(self, serializer):
+        profile, _ = CompanyProfile.objects.get_or_create(
+            user=self.request.user,
+            defaults={'name': get_company_name(self.request.user)}
+        )
+        serializer.save(company=profile)
+
+class CompanyJobDetailView(generics.RetrieveUpdateDestroyAPIView):
+    serializer_class = JobSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        try:
+            return Job.objects.filter(company=self.request.user.company_profile)
+        except CompanyProfile.DoesNotExist:
+            return Job.objects.none()
+
+class CompanyJobApplicantsView(generics.ListAPIView):
+    serializer_class = ApplicationSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        job_id = self.kwargs['pk']
+        try:
+            job = Job.objects.get(id=job_id, company=self.request.user.company_profile)
+        except (Job.DoesNotExist, CompanyProfile.DoesNotExist):
+            return Application.objects.none()
+        
+        queryset = Application.objects.filter(job=job).order_by('-interview_score')
+        min_score = self.request.query_params.get('min_score')
+        if min_score is not None:
+            try:
+                queryset = queryset.filter(interview_score__gte=int(min_score))
+            except ValueError:
+                pass
+        return queryset
+
+# ---------------- STUDENT/AI ENDPOINTS ----------------
+
+class PublicJobListView(generics.ListAPIView):
+    serializer_class = JobSerializer
+    queryset = Job.objects.filter(is_active=True).order_by('-created_at')
+
+class ExtractSkillsView(views.APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, *args, **kwargs):
+        try:
+            profile = request.user.student_profile
+            resume_text = profile.resume_text
+            if not resume_text:
+                raise Exception
+        except Exception:
+            return Response({"error": "No resume found. Please upload it in the Resume Portal first."}, status=status.HTTP_400_BAD_REQUEST)
+
+        if profile.resume_skills:
+            return Response({"skills": profile.resume_skills})
+
+        if not api_key:
+            return Response({"error": "API Key not set"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+        prompt = f"""
+        Extract a comprehensive list of technical and soft skills from the following resume.
+        Output ONLY a JSON array of strings. Do not include markdown formatting or backticks.
+        Example: ["React", "Python", "Communication"]
+        
+        Resume: {resume_text}
+        """
+        try:
+            model = genai.GenerativeModel('gemini-2.5-flash')
+            response = model.generate_content(prompt)
+            
+            text = response.text.strip()
+            if text.startswith("```json"): text = text[7:]
+            if text.endswith("```"): text = text[:-3]
+            
+            skills = json.loads(text)
+            profile.resume_skills = skills
+            profile.save()
+            return Response({"skills": skills})
+        except Exception as e:
+            return Response({"error": str(e)}, status=500)
+
+class MatchJobsView(views.APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, *args, **kwargs):
+        user_skills = request.data.get('skills', [])
+        if not user_skills:
+            return Response({"error": "No skills provided"}, status=status.HTTP_400_BAD_REQUEST)
+
+        jobs = Job.objects.filter(is_active=True)
+        matched_jobs = []
+
+        user_skills_set = set(str(s).lower() for s in user_skills)
+
+        for job in jobs:
+            req_skills = job.required_skills
+            if not req_skills:
+                continue
+
+            req_skills_set = set(str(s).lower() for s in req_skills)
+            intersection = user_skills_set.intersection(req_skills_set)
+            
+            if len(req_skills_set) > 0:
+                match_percentage = int((len(intersection) / len(req_skills_set)) * 100)
+            else:
+                match_percentage = 0
+            
+            if match_percentage > 0:
+                serializer = JobSerializer(job)
+                data = serializer.data
+                data['match_percentage'] = match_percentage
+                matched_jobs.append(data)
+
+        matched_jobs.sort(key=lambda x: x['match_percentage'], reverse=True)
+        return Response(matched_jobs)
+
+class AIInterviewEvaluationView(views.APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, *args, **kwargs):
+        transcript = request.data.get('transcript', '')
+        job_id = request.data.get('job_id')
+
+        if not transcript or not job_id:
+            return Response({"error": "Transcript and job_id are required"}, status=400)
+
+        try:
+            job = Job.objects.get(id=job_id)
+        except Job.DoesNotExist:
+            return Response({"error": "Job not found"}, status=404)
+
+        if not api_key:
+            return Response({"error": "API Key not set"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+        prompt = f"""
+        You are an expert AI recruiter. Evaluate the following interview transcript for the role of '{job.title}'.
+        Job Description: {job.description}
+        Required Skills: {', '.join(job.required_skills)}
+        
+        Transcript: 
+        {transcript}
+
+        Please output a JSON object EXACTLY matching this schema with no markdown:
+        {{
+            "interview_score": <int 0-100>,
+            "feedback": "A short summary of performance",
+            "recommendation": "Should apply" (or "Should not apply")
+        }}
+        """
+        try:
+            model = genai.GenerativeModel('gemini-2.5-flash')
+            response = model.generate_content(prompt)
+            
+            text = response.text.strip()
+            if text.startswith("```json"): text = text[7:]
+            if text.endswith("```"): text = text[:-3]
+            
+            evaluation = json.loads(text)
+            return Response(evaluation)
+        except Exception as e:
+            return Response({"error": str(e)}, status=500)
+
+class ApplyJobView(generics.CreateAPIView):
+    serializer_class = ApplicationSerializer
+    permission_classes = [IsAuthenticated]
+
+    def perform_create(self, serializer):
+        # The user provides job_id, resume_skills, interview_score, interview_feedback in the request payload
+        # Ensure they don't apply twice
+        job_id = self.request.data.get('job')
+        if Application.objects.filter(job_id=job_id, user=self.request.user).exists():
+            from rest_framework.exceptions import ValidationError
+            raise ValidationError("You have already applied for this job.")
+
+        serializer.save(user=self.request.user)
