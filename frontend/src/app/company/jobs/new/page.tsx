@@ -1,6 +1,6 @@
 "use client";
 
-import SidebarLayout from "@/components/SidebarLayout";
+import CompanySidebarLayout from "@/components/CompanySidebarLayout";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Save } from "lucide-react";
@@ -68,7 +68,7 @@ export default function NewJobPage() {
   };
 
   return (
-    <SidebarLayout>
+    <CompanySidebarLayout>
       <div className="p-8 max-w-4xl mx-auto min-h-screen">
         <Link href="/company/dashboard" className="inline-flex items-center gap-2 text-slate-500 hover:text-indigo-600 mb-6 font-medium transition-colors">
           <ArrowLeft className="w-4 h-4" /> Back to Dashboard
@@ -145,6 +145,6 @@ export default function NewJobPage() {
           </div>
         </form>
       </div>
-    </SidebarLayout>
+    </CompanySidebarLayout>
   );
 }

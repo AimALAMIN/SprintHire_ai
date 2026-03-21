@@ -3,7 +3,7 @@
 import SidebarLayout from "@/components/SidebarLayout";
 import { useEffect, useState, useRef } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { Mic, Navigation, Star, FileText, CheckCircle2, Play, Square, Loader2 } from "lucide-react";
+import { Mic, Navigation, Star, FileText, CheckCircle2, Play, Square, Loader2, ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 
@@ -13,6 +13,9 @@ export default function InterviewEnvironment() {
   const jobId = params.jobId;
   const [job, setJob] = useState<any>(null);
   
+  const [questions, setQuestions] = useState<string[]>([]);
+  const [currentRound, setCurrentRound] = useState(0);
+
   const [recording, setRecording] = useState(false);
   const [transcript, setTranscript] = useState("");
   const [evaluating, setEvaluating] = useState(false);
@@ -23,6 +26,29 @@ export default function InterviewEnvironment() {
 
   const recognitionRef = useRef<any>(null);
   const prevTranscriptRef = useRef<string>("");
+  const videoRef = useRef<HTMLVideoElement>(null);
+
+  // Initialize Webcam
+  useEffect(() => {
+    async function setupCamera() {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+        }
+      } catch (err) {
+        console.error("Camera access denied", err);
+      }
+    }
+    setupCamera();
+
+    return () => {
+      if (videoRef.current && videoRef.current.srcObject) {
+         const tracks = (videoRef.current.srcObject as MediaStream).getTracks();
+         tracks.forEach(t => t.stop());
+      }
+    }
+  }, []);
 
   // Tab Switching Proctoring
   useEffect(() => {
@@ -42,9 +68,6 @@ export default function InterviewEnvironment() {
       try {
         const { data: { session } } = await supabase.auth.getSession();
         const token = session?.access_token;
-        // Re-using the company detail view as a global load is missing, 
-        // but for MVP public job list can be filtered or just mock it.
-        // I will just fetch the public jobs and find it:
         const res = await fetch("http://localhost:8000/api/jobs/public/", {
           headers: { "Authorization": `Bearer ${token}` }
         });
@@ -53,13 +76,27 @@ export default function InterviewEnvironment() {
           const j = jobs.find((x: any) => String(x.id) === String(jobId));
           setJob(j);
           
-          // Auto-read the script when job loads
           if (j) {
-            const skillsText = Array.isArray(j.required_skills) ? j.required_skills.join(", ") : j.required_skills;
-            const textToSpeak = `Hello! I'm your AI recruiter for the ${j.title} position. Please introduce yourself and explain your experience with ${skillsText}.`;
-            const utterance = new SpeechSynthesisUtterance(textToSpeak);
+            const skills = Array.isArray(j.required_skills) ? j.required_skills : [];
+            const q = [];
+            q.push(`Hello! I'm your AI recruiter for the ${j.title} position. Please introduce yourself and give a brief overview of your background.`);
+            
+            // Chunk skills into pairs or triples so it asks them in manageable pieces
+            for(let i=0; i<skills.length; i+=3) {
+                const chunk = skills.slice(i, i+3);
+                q.push(`Could you explain your practical experience and projects involving ${chunk.join(", ")}?`);
+            }
+            q.push("Thank you for your detailed answers. That concludes our interview questions. Please click Submit Interview when you are ready.");
+            setQuestions(q);
+            
+            const q0 = q[0];
+            const utterance = new SpeechSynthesisUtterance(q0);
             utterance.rate = 0.95;
             window.speechSynthesis.speak(utterance);
+            
+            const initText = `[AI Recruiter]: ${q0}\n[Candidate]: `;
+            setTranscript(initText);
+            prevTranscriptRef.current = initText;
           }
         }
       } catch (err) {
@@ -69,16 +106,35 @@ export default function InterviewEnvironment() {
     loadJob();
     
     return () => {
-      // Cleanup speech if component unmounts
       window.speechSynthesis.cancel();
     };
   }, [jobId]);
 
+  const speak = (text: string) => {
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.rate = 0.95;
+      window.speechSynthesis.speak(utterance);
+  };
+
+  const nextQuestion = () => {
+      if (currentRound < questions.length - 1) {
+          const next = currentRound + 1;
+          setCurrentRound(next);
+          
+          const updatedTranscript = prevTranscriptRef.current.trim() + `\n\n[AI Recruiter]: ${questions[next]}\n[Candidate]: `;
+          setTranscript(updatedTranscript);
+          prevTranscriptRef.current = updatedTranscript;
+
+          speak(questions[next]);
+      }
+  };
+
   const toggleRecording = () => {
     if (!recording) {
       if (transcript.includes("For the MVP")) {
-         prevTranscriptRef.current = "";
-         setTranscript("");
+         prevTranscriptRef.current = `[AI Recruiter]: ${questions[currentRound]}\n[Candidate]: `;
+         setTranscript(prevTranscriptRef.current);
       } else {
          prevTranscriptRef.current = transcript;
       }
@@ -103,12 +159,15 @@ export default function InterviewEnvironment() {
           for (let i = 0; i < event.results.length; i++) {
             currentSessionTranscript += event.results[i][0].transcript;
           }
-          setTranscript((prevTranscriptRef.current + " " + currentSessionTranscript).trim());
+          let updated = prevTranscriptRef.current;
+          if (!updated.endsWith(" ")) updated += " ";
+          updated += currentSessionTranscript;
+          setTranscript(updated.trim());
         };
 
         recognition.onerror = (event: any) => {
           console.error("Speech recognition error:", event.error);
-          alert("Microphone error: " + event.error + ".");
+          alert("Microphone error: " + event.error + ". Make sure you clicked 'Allow' in your browser permissions!");
           setRecording(false);
         };
 
@@ -132,7 +191,7 @@ export default function InterviewEnvironment() {
   };
 
   const submitInterview = async () => {
-    if (!transcript.trim()) {
+    if (!transcript.trim() || transcript.endsWith("[Candidate]:")) {
       alert("Please provide an answer before submitting.");
       return;
     }
@@ -187,13 +246,13 @@ export default function InterviewEnvironment() {
           job: jobId,
           resume_match_score: 95, // Hardcoded for demo, normally passed from matching step
           interview_score: evaluation.interview_score,
-          interview_feedback: evaluation,
-          resume_skills: ["React", "Python"] // Hardcoded for demo
+          interview_feedback: JSON.stringify(evaluation),
+          resume_skills: [] // Standard payload
         })
       });
 
       if (res.ok) {
-        router.push("/jobs?applied=true");
+        router.push("/student/jobs?applied=true");
       } else {
         const data = await res.json();
         setError(data[0] || "Failed to apply");
@@ -205,7 +264,7 @@ export default function InterviewEnvironment() {
     }
   };
 
-  if (!job) {
+  if (!job || questions.length === 0) {
     return (
       <SidebarLayout>
         <div className="flex items-center justify-center min-h-screen">
@@ -226,26 +285,60 @@ export default function InterviewEnvironment() {
         {!evaluation ? (
           <div className="grid md:grid-cols-2 gap-8">
             {/* AI Video/Audio Agent Box */}
-            <div className="bg-slate-900 rounded-3xl p-8 flex flex-col items-center justify-center aspect-video relative overflow-hidden shadow-2xl border-4 border-slate-800">
-              <div className="absolute inset-0 bg-indigo-900/20 mix-blend-overlay"></div>
+            <div className="bg-slate-900 rounded-3xl pb-24 flex flex-col aspect-video relative overflow-hidden shadow-2xl border-4 border-slate-800">
               
-              <div className="relative z-10 w-24 h-24 bg-gradient-to-tr from-indigo-500 to-purple-500 rounded-full flex items-center justify-center animate-pulse shadow-[0_0_60px_-10px_rgba(99,102,241,0.5)]">
-                <Mic className="w-10 h-10 text-white" />
+              {/* Webcam Feed */}
+              <video 
+                ref={videoRef} 
+                autoPlay 
+                playsInline 
+                muted
+                className="absolute inset-0 w-full h-full object-cover opacity-60"
+              />
+              
+              <div className="absolute inset-0 bg-indigo-900/40 mix-blend-overlay pointer-events-none"></div>
+              
+              <div className="absolute top-6 right-6 flex items-center gap-2 px-3 py-1.5 bg-red-500/80 backdrop-blur-md rounded-full border border-red-400/50 shadow-lg z-20">
+                  <div className="w-2 h-2 rounded-full bg-white animate-pulse"></div>
+                  <span className="text-white text-xs font-bold tracking-widest uppercase">REC</span>
               </div>
-              <p className="relative z-10 text-white/80 font-medium mt-6 pb-16 text-center text-sm px-8">
-                "Hello! I'm your AI recruiter for the {job.title} position. Please introduce yourself and explain your experience with {Array.isArray(job.required_skills) ? job.required_skills.join(", ") : job.required_skills}."
-              </p>
+
+              <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 flex flex-col items-center justify-center z-10 pointer-events-none">
+                <div className="w-20 h-20 bg-gradient-to-tr from-indigo-500 to-purple-500 rounded-full flex items-center justify-center animate-pulse shadow-[0_0_60px_-10px_rgba(99,102,241,0.5)] border-2 border-white/20">
+                  <Mic className="w-8 h-8 text-white" />
+                </div>
+              </div>
+
+              <div className="absolute inset-x-0 bottom-[88px] px-6 z-10 transition-all duration-300">
+                <p className="text-white font-medium text-center text-sm bg-black/60 backdrop-blur-md p-4 rounded-2xl border border-white/10 shadow-2xl">
+                  "{questions[currentRound]}"
+                </p>
+                <div className="text-center mt-3">
+                    <span className="text-xs font-bold text-white/70 bg-black/50 px-3 py-1 rounded-full border border-white/10 shadow-xl backdrop-blur-md">
+                        Round {currentRound + 1} of {questions.length}
+                    </span>
+                </div>
+              </div>
               
-              <div className="absolute bottom-6 left-0 right-0 flex justify-center gap-4">
+              <div className="absolute bottom-6 left-0 right-0 flex justify-center gap-3 px-6 z-20">
                 <button 
                   onClick={toggleRecording}
-                  className={`flex items-center gap-2 px-6 py-2.5 rounded-full font-bold transition-all shadow-lg text-sm ${
-                    recording ? 'bg-red-500 hover:bg-red-600 text-white shadow-red-500/30' : 'bg-white hover:bg-indigo-50 text-slate-900'
+                  className={`flex items-center gap-2 px-5 py-2.5 rounded-full font-bold transition-all shadow-lg text-sm ${
+                    recording ? 'bg-red-500 hover:bg-red-600 text-white shadow-red-500/30' : 'bg-white hover:bg-indigo-50 text-slate-900 border border-slate-200'
                   }`}
                 >
                   {recording ? <Square className="w-4 h-4" /> : <Play className="w-4 h-4 ml-1" />}
-                  {recording ? "Stop Recording" : "Start Recording"}
+                  {recording ? "Stop" : "Speak"}
                 </button>
+
+                {!recording && currentRound < questions.length - 1 && (
+                     <button 
+                        onClick={nextQuestion} 
+                        className="flex animate-pulse items-center gap-2 px-5 py-2.5 rounded-full font-bold transition-all shadow-lg text-sm bg-indigo-600 hover:bg-indigo-700 text-white border border-indigo-500 shadow-indigo-500/40"
+                     >
+                         Next Question <ArrowRight className="w-4 h-4" />
+                     </button>
+                )}
               </div>
             </div>
 
@@ -256,7 +349,7 @@ export default function InterviewEnvironment() {
               </h3>
               
               <textarea 
-                className="w-full flex-1 bg-slate-50 border border-slate-200 rounded-2xl p-4 text-slate-700 outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent resize-none leading-relaxed cursor-not-allowed"
+                className="w-full h-[300px] bg-slate-50 border border-slate-200 rounded-2xl p-4 text-slate-700 outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent resize-none leading-relaxed cursor-not-allowed text-sm font-medium"
                 placeholder="🎤 Your voice will automatically be transcribed here. (Typing is disabled to ensure interview integrity)"
                 value={transcript}
                 readOnly
@@ -274,16 +367,19 @@ export default function InterviewEnvironment() {
 
               <button 
                 onClick={submitInterview}
-                className={`w-full mt-4 flex justify-center items-center gap-2 py-4 rounded-xl font-bold text-lg transition-all shadow-sm ${
+                disabled={currentRound < questions.length - 1 && transcript.trim() === ""}
+                className={`w-full mt-4 flex justify-center items-center gap-2 py-4 rounded-xl font-bold text-sm transition-all shadow-sm ${
                   !transcript.trim() || evaluating 
                     ? "bg-slate-300 text-slate-500 cursor-not-allowed" 
-                    : "bg-indigo-600 hover:bg-indigo-700 text-white shadow-indigo-200"
+                    : "bg-emerald-600 hover:bg-emerald-700 text-white shadow-emerald-200"
                 }`}
               >
                 {evaluating ? (
-                  <><Loader2 className="w-5 h-5 animate-spin" /> Evaluating with Gemini...</>
+                  <><Loader2 className="w-5 h-5 animate-spin" /> Evaluated by Gemini AI...</>
+                ) : currentRound === questions.length - 1 ? (
+                  "Submit Final Interview"
                 ) : (
-                  "Submit Interview"
+                  "Submit Interview Early"
                 )}
               </button>
             </div>

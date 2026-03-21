@@ -35,6 +35,16 @@ class UploadResumeJDView(APIView):
         except Exception as e:
             return Response({"error": f"Failed to parse PDF: {str(e)}"}, status=status.HTTP_400_BAD_REQUEST)
 
+        # Save the parsed resume text to the student profile so other endpoints (e.g., job matching) can access it
+        try:
+            from jobs.models import StudentProfile
+            profile, _ = StudentProfile.objects.get_or_create(user=request.user)
+            profile.resume_text = resume_text
+            profile.resume_skills = []  # Clear cached skills so it extracts new ones
+            profile.save()
+        except Exception as e:
+            print("Error saving resume text to StudentProfile:", e)
+
         # 2. Call Gemini
         if not api_key:
             return Response({"error": "Gemini API key not configured"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)

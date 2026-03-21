@@ -1,6 +1,6 @@
 "use client";
 
-import SidebarLayout from "@/components/SidebarLayout";
+import CompanySidebarLayout from "@/components/CompanySidebarLayout";
 import { Plus, Briefcase, Users, Activity } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -36,7 +36,7 @@ export default function CompanyDashboard() {
   }, []);
 
   return (
-    <SidebarLayout>
+    <CompanySidebarLayout>
       <div className="p-8 max-w-6xl mx-auto min-h-screen">
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-4">
           <div>
@@ -116,6 +116,6 @@ export default function CompanyDashboard() {
           </div>
         )}
       </div>
-    </SidebarLayout>
+    </CompanySidebarLayout>
   );
 }

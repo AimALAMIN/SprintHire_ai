@@ -59,6 +59,15 @@ class GenerateResumeView(APIView):
 
         # Load the LaTeX template
         try:
+            from jobs.models import StudentProfile
+            profile, _ = StudentProfile.objects.get_or_create(user=request.user)
+            profile.resume_text = json.dumps(form_data, indent=2)
+            profile.resume_skills = []  # Clear cached skills so it extracts new ones
+            profile.save()
+        except Exception as e:
+            print("Error saving generated resume text to StudentProfile:", e)
+
+        try:
             with open(TEMPLATE_PATH, 'r', encoding='utf-8') as f:
                 latex_template = f.read()
         except FileNotFoundError:

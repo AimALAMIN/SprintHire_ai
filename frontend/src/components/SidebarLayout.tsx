@@ -29,7 +29,7 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
     const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
     const [resumePortalOpen, setResumePortalOpen] = useState(false);
 
-    const isResumeRoute = pathname.startsWith("/resume");
+    const isResumeRoute = pathname.startsWith("/student/resume");
 
     useEffect(() => {
         if (isResumeRoute) {
@@ -59,8 +59,8 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
     const NavLinks = () => (
         <>
             <Link
-                href="/profile"
-                className={`px-4 py-3 rounded-xl text-sm font-semibold flex items-center gap-3 transition-colors ${isActive("/profile")
+                href="/student/profile"
+                className={`px-4 py-3 rounded-xl text-sm font-semibold flex items-center gap-3 transition-colors ${isActive("/student/profile")
                     ? "bg-blue-50 text-blue-700"
                     : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
                     }`}
@@ -88,8 +88,8 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
                 >
                     <div className="ml-4 mt-1 space-y-1 border-l-2 border-slate-200 pl-3">
                         <Link
-                            href="/resume/builder"
-                            className={`px-3 py-2.5 rounded-lg text-sm font-medium flex items-center gap-2.5 transition-colors ${isActive("/resume/builder")
+                            href="/student/resume/builder"
+                            className={`px-3 py-2.5 rounded-lg text-sm font-medium flex items-center gap-2.5 transition-colors ${isActive("/student/resume/builder")
                                 ? "bg-blue-50 text-blue-700 font-semibold"
                                 : "text-slate-500 hover:bg-slate-50 hover:text-slate-800"
                                 }`}
@@ -98,8 +98,8 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
                             Resume Builder
                         </Link>
                         <Link
-                            href="/resume/analyzer"
-                            className={`px-3 py-2.5 rounded-lg text-sm font-medium flex items-center gap-2.5 transition-colors ${isActive("/resume/analyzer")
+                            href="/student/resume/analyzer"
+                            className={`px-3 py-2.5 rounded-lg text-sm font-medium flex items-center gap-2.5 transition-colors ${isActive("/student/resume/analyzer")
                                 ? "bg-blue-50 text-blue-700 font-semibold"
                                 : "text-slate-500 hover:bg-slate-50 hover:text-slate-800"
                                 }`}
@@ -112,8 +112,8 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
             </div>
 
             <Link
-                href="/interview"
-                className={`px-4 py-3 rounded-xl text-sm font-semibold flex items-center gap-3 transition-colors ${isActive("/interview")
+                href="/student/interview"
+                className={`px-4 py-3 rounded-xl text-sm font-semibold flex items-center gap-3 transition-colors ${isActive("/student/interview")
                     ? "bg-blue-50 text-blue-700"
                     : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
                     }`}
@@ -122,8 +122,8 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
                 Interview Portal
             </Link>
             <Link
-                href="/jobs"
-                className={`px-4 py-3 rounded-xl text-sm font-semibold flex items-center gap-3 transition-colors ${isActive("/jobs")
+                href="/student/jobs"
+                className={`px-4 py-3 rounded-xl text-sm font-semibold flex items-center gap-3 transition-colors ${isActive("/student/jobs")
                     ? "bg-blue-50 text-blue-700"
                     : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
                     }`}

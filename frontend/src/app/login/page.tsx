@@ -1,66 +1,112 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { supabase } from "@/lib/supabase";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
-import { Mail, KeyRound, ArrowRight } from "lucide-react";
+import { Mail, KeyRound, ArrowRight, Briefcase, GraduationCap } from "lucide-react";
 
 export default function LoginPage() {
+  const [mode, setMode] = useState<"login" | "signup">("login");
   const [email, setEmail] = useState("");
-  const [otp, setOtp] = useState("");
-  const [step, setStep] = useState<"email" | "otp">("email");
+  const [password, setPassword] = useState("");
+  const [role, setRole] = useState<"student" | "company">("student");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const router = useRouter();
 
-  const handleSendOtp = async (e: React.FormEvent) => {
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      if (session) {
+        syncProfileAndRedirect(session.access_token, role);
+      }
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const syncProfileAndRedirect = async (token: string, selectedRole: string) => {
+    try {
+      const res = await fetch("http://localhost:8000/api/auth/profile/", {
+        headers: { "Authorization": `Bearer ${token}` }
+      });
+      if (res.ok) {
+        let profile = await res.json();
+        
+        // Always try to UPDATE their role based on what they just selected, 
+        // to ensure it matches their intent on this login attempt.
+        const updateRes = await fetch("http://localhost:8000/api/auth/profile/", {
+          method: "PUT",
+          headers: {
+            "Authorization": `Bearer ${token}`,
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({ role: selectedRole })
+        });
+        
+        if (updateRes.ok) {
+           profile = await updateRes.json();
+        }
+
+        if (profile.role === "company") {
+          router.push("/company/info");
+        } else {
+          router.push("/student/profile");
+        }
+      } else {
+         router.push("/student/profile");
+      }
+    } catch (e) {
+      console.error(e);
+      router.push("/student/profile");
+    }
+  };
+
+  const handleAuth = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setError(null);
     setMessage(null);
 
-    const { error } = await supabase.auth.signInWithOtp({ 
-        email,
-    });
+    let authError = null;
+    let authData = null;
 
-    if (error) {
-      setError(error.message);
+    if (mode === "signup") {
+      const { data, error } = await supabase.auth.signUp({ 
+          email,
+          password
+      });
+      authData = data;
+      authError = error;
+      
+      // If email confirmation is off, data.session will exist immediately
+      if (!error && !data.session) {
+          setMessage("Signup successful! Please check your email to verify your account (if email confirmation is required).");
+          setLoading(false);
+          return;
+      }
     } else {
-      setStep("otp");
-      setMessage("A 6-digit code has been sent to your email. Please enter it below.");
+      const { data, error } = await supabase.auth.signInWithPassword({ 
+          email,
+          password
+      });
+      authData = data;
+      authError = error;
     }
-    setLoading(false);
-  };
 
-  const handleVerifyOtp = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoading(true);
-    setError(null);
-
-    const { error, data } = await supabase.auth.verifyOtp({
-        email,
-        token: otp,
-        type: 'email'
-    });
-
-    if (error) {
-        setError(error.message);
-    } else if (data.session) {
-        router.push("/resume/builder");
-    } else {
-        // Fallback for edge cases
-        router.push("/resume/builder");
+    if (authError) {
+      setError(authError.message);
+      setLoading(false);
+    } else if (authData?.session) {
+      await syncProfileAndRedirect(authData.session.access_token, role);
     }
-    setLoading(false);
   };
 
   const handleGoogleLogin = async () => {
     const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
-            redirectTo: `${window.location.origin}/resume/builder`,
+            redirectTo: `${window.location.origin}/student/profile`, // Defaulting to student for OAuth for now
         }
     });
 
@@ -88,107 +134,117 @@ export default function LoginPage() {
             Welcome to SprintHire
           </h1>
           <p className="text-sm text-slate-600 font-medium">
-            Sign in securely using a one-time passcode
+             {mode === "login" ? "Sign in to your account" : "Create a new account"}
           </p>
         </div>
 
         <div className="bg-white border border-slate-200 rounded-2xl p-8 shadow-lg">
-          {step === "email" ? (
-              <form onSubmit={handleSendOtp} className="space-y-5">
-                <div>
-                  <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">
-                    Email Address
-                  </label>
-                  <div className="relative group">
-                    <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none transition-colors group-focus-within:text-blue-600 text-slate-400">
-                      <Mail className="h-5 w-5" />
-                    </div>
-                    <input
-                      type="email"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      className="block w-full pl-11 pr-4 py-3 border border-slate-300 rounded-xl bg-slate-50 text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white transition-all sm:text-sm font-medium"
-                      placeholder="name@company.com"
-                      required
-                    />
-                  </div>
+          
+          {/* Role Toggle */}
+          <div className="flex bg-slate-100 p-1.5 rounded-xl mb-8">
+            <button
+              onClick={() => setRole("student")}
+              className={`flex-1 flex items-center justify-center gap-2 py-2.5 text-sm font-bold rounded-lg transition-all ${
+                role === "student" 
+                  ? "bg-white text-blue-600 shadow-sm" 
+                  : "text-slate-500 hover:text-slate-700"
+              }`}
+            >
+              <GraduationCap className="w-4 h-4" />
+              Student
+            </button>
+            <button
+               onClick={() => setRole("company")}
+               className={`flex-1 flex items-center justify-center gap-2 py-2.5 text-sm font-bold rounded-lg transition-all ${
+                 role === "company" 
+                   ? "bg-white text-blue-600 shadow-sm" 
+                   : "text-slate-500 hover:text-slate-700"
+               }`}
+            >
+              <Briefcase className="w-4 h-4" />
+              Company
+            </button>
+          </div>
+
+          <form onSubmit={handleAuth} className="space-y-5">
+            <div>
+              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">
+                Email Address
+              </label>
+              <div className="relative group">
+                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none transition-colors group-focus-within:text-blue-600 text-slate-400">
+                  <Mail className="h-5 w-5" />
                 </div>
+                <input
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="block w-full pl-11 pr-4 py-3 border border-slate-300 rounded-xl bg-slate-50 text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white transition-all sm:text-sm font-medium"
+                  placeholder="name@company.com"
+                  required
+                />
+              </div>
+            </div>
 
-                {error && (
-                  <div className="p-3 bg-red-50 border border-red-200 rounded-xl flex items-center gap-3">
-                    <div className="w-1.5 h-1.5 rounded-full bg-red-600"></div>
-                    <p className="text-sm text-red-700 font-medium">{error}</p>
-                  </div>
-                )}
-
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="w-full flex justify-center items-center space-x-2 py-3 px-4 border border-transparent rounded-xl text-sm font-bold text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-600 transition-all disabled:opacity-50 disabled:cursor-not-allowed group shadow-sm hover:shadow mt-2"
-                >
-                  <span>{loading ? "Sending OTP..." : "Send OTP"}</span>
-                  {!loading && (
-                    <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
-                  )}
-                </button>
-              </form>
-          ) : (
-             <form onSubmit={handleVerifyOtp} className="space-y-5">
-                <div>
-                  <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">
-                    Enter API Code
-                  </label>
-                  <p className="text-xs text-slate-500 mb-4 font-medium leading-relaxed">We sent a 6-digit secure code to <span className="text-slate-900 font-bold">{email}</span>. Please enter it below.</p>
-                  <div className="relative group">
-                    <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none transition-colors group-focus-within:text-blue-600 text-slate-400">
-                      <KeyRound className="h-5 w-5" />
-                    </div>
-                    <input
-                      type="text"
-                      maxLength={6}
-                      value={otp}
-                      onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))}
-                      className="block w-full text-center tracking-[0.5em] pl-11 pr-4 py-3 border border-slate-300 rounded-xl bg-slate-50 text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white transition-all sm:text-lg font-bold uppercase"
-                      placeholder="000000"
-                      required
-                    />
-                  </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">
+                Password
+              </label>
+              <div className="relative group">
+                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none transition-colors group-focus-within:text-blue-600 text-slate-400">
+                  <KeyRound className="h-5 w-5" />
                 </div>
+                <input
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="block w-full pl-11 pr-4 py-3 border border-slate-300 rounded-xl bg-slate-50 text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white transition-all sm:text-sm font-medium"
+                  placeholder="••••••••"
+                  required
+                  minLength={6}
+                />
+              </div>
+            </div>
 
-                {error && (
-                  <div className="p-3 bg-red-50 border border-red-200 rounded-xl flex items-center gap-3">
-                    <div className="w-1.5 h-1.5 rounded-full bg-red-600"></div>
-                    <p className="text-sm text-red-700 font-medium">{error}</p>
-                  </div>
-                )}
+            {error && (
+              <div className="p-3 bg-red-50 border border-red-200 rounded-xl flex items-center gap-3">
+                <div className="w-1.5 h-1.5 rounded-full bg-red-600"></div>
+                <p className="text-sm text-red-700 font-medium">{error}</p>
+              </div>
+            )}
+            
+            {message && !error && (
+              <div className="p-3 bg-green-50 border border-green-200 rounded-xl flex items-center gap-3">
+                <div className="w-1.5 h-1.5 rounded-full bg-green-600"></div>
+                <p className="text-sm text-green-700 font-medium">{message}</p>
+              </div>
+            )}
 
-                {message && !error && (
-                  <div className="p-3 bg-green-50 border border-green-200 rounded-xl flex items-center gap-3">
-                    <div className="w-1.5 h-1.5 rounded-full bg-green-600"></div>
-                    <p className="text-sm text-green-700 font-medium">{message}</p>
-                  </div>
-                )}
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full flex justify-center items-center space-x-2 py-3 px-4 border border-transparent rounded-xl text-sm font-bold text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-600 transition-all disabled:opacity-50 disabled:cursor-not-allowed group shadow-sm hover:shadow mt-2"
+            >
+              <span>{loading ? "Processing..." : mode === "login" ? `Login as ${role === 'student' ? 'Student' : 'Company'}` : `Sign Up as ${role === 'student' ? 'Student' : 'Company'}`}</span>
+              {!loading && (
+                <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+              )}
+            </button>
+          </form>
 
-                <button
-                  type="submit"
-                  disabled={loading || otp.length < 6}
-                  className="w-full flex justify-center items-center space-x-2 py-3 px-4 border border-transparent rounded-xl text-sm font-bold text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-600 transition-all disabled:opacity-50 disabled:cursor-not-allowed group shadow-sm hover:shadow mt-2"
-                >
-                  <span>{loading ? "Verifying..." : "Verify OTP"}</span>
-                  {!loading && (
-                    <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
-                  )}
-                </button>
-                
-                <button
-                    type="button"
-                    onClick={() => setStep("email")}
-                    className="w-full text-center text-sm font-medium text-slate-500 hover:text-slate-800 transition-colors mt-2"
-                >
-                    Use a different email
-                </button>
-              </form>
-          )}
+          <div className="mt-6 text-center">
+             <button
+                 type="button"
+                 onClick={() => {
+                     setMode(mode === "login" ? "signup" : "login");
+                     setError(null);
+                     setMessage(null);
+                 }}
+                 className="text-sm font-bold text-slate-500 hover:text-blue-600 transition-colors"
+             >
+                 {mode === "login" ? "Don't have an account? Sign Up" : "Already have an account? Login"}
+             </button>
+          </div>
 
           <div className="mt-8">
             <div className="relative">

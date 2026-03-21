@@ -119,9 +119,14 @@ class ExtractSkillsView(views.APIView):
             model = genai.GenerativeModel('gemini-2.5-flash')
             response = model.generate_content(prompt)
             
+            import re
             text = response.text.strip()
-            if text.startswith("```json"): text = text[7:]
-            if text.endswith("```"): text = text[:-3]
+            # Extract JSON array robustly
+            match = re.search(r'\[.*\]', text, re.DOTALL)
+            if match:
+                text = match.group(0)
+            else:
+                text = "[]"
             
             skills = json.loads(text)
             profile.resume_skills = skills
@@ -202,9 +207,14 @@ class AIInterviewEvaluationView(views.APIView):
             model = genai.GenerativeModel('gemini-2.5-flash')
             response = model.generate_content(prompt)
             
+            import re
             text = response.text.strip()
-            if text.startswith("```json"): text = text[7:]
-            if text.endswith("```"): text = text[:-3]
+            # Extract JSON object robustly
+            match = re.search(r'\{.*\}', text, re.DOTALL)
+            if match:
+                text = match.group(0)
+            else:
+                text = "{}"
             
             evaluation = json.loads(text)
             return Response(evaluation)
