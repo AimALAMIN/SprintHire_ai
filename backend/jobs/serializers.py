@@ -24,3 +24,11 @@ class ApplicationSerializer(serializers.ModelSerializer):
         model = Application
         fields = ['id', 'job', 'job_title', 'user', 'student_name', 'resume_skills', 'resume_match_score', 'interview_score', 'interview_feedback', 'status', 'created_at']
         read_only_fields = ['user', 'created_at']
+
+from .models import Resume
+
+class ResumeSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Resume
+        fields = ['id', 'name', 'content_text', 'content_json', 'created_at']
+        read_only_fields = ['created_at']

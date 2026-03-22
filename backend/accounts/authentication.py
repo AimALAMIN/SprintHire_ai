@@ -7,10 +7,15 @@ from django.contrib.auth.models import User
 class SupabaseJWTAuthentication(authentication.BaseAuthentication):
     def authenticate(self, request):
         auth_header = request.headers.get('Authorization')
-        if not auth_header or not auth_header.startswith('Bearer '):
-            return None
+        token = None
+        
+        if auth_header and auth_header.startswith('Bearer '):
+            token = auth_header.split(' ')[1]
+        else:
+            token = request.GET.get('token')
 
-        token = auth_header.split(' ')[1]
+        if not token:
+            return None
 
         try:
             # Debug: Log the token header to see the algorithm
