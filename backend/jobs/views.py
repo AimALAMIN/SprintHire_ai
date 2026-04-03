@@ -168,7 +168,67 @@ class MatchJobsView(views.APIView):
                 matched_jobs.append(data)
 
         matched_jobs.sort(key=lambda x: x['match_percentage'], reverse=True)
-        return Response(matched_jobs)
+        
+        # New filtering logic: if there are jobs with >= 50% match, only show those.
+        # Otherwise, show the top matches (up to 30) to ensure the user sees something.
+        high_quality_matches = [j for j in matched_jobs if j['match_percentage'] >= 50]
+        
+        if high_quality_matches:
+            return Response(high_quality_matches)
+        
+        return Response(matched_jobs[:30])
+
+class GenerateNextQuestionView(views.APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, *args, **kwargs):
+        job_id = request.data.get('job_id')
+        transcript = request.data.get('transcript', '')
+
+        if not job_id:
+            return Response({"error": "job_id is required"}, status=400)
+
+        try:
+            job = Job.objects.get(id=job_id)
+        except Job.DoesNotExist:
+            return Response({"error": "Job not found"}, status=404)
+
+        if not api_key:
+            return Response({"error": "API Key not set"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+        prompt = f"""
+        You are an expert human-like interviewer for the role of '{job.title}'.
+        Company: {job.company.name}
+        Job Description: {job.description}
+        Required Skills: {', '.join(job.required_skills)}
+        
+        Current Interview Transcript (between [AI Recruiter] and [Candidate]):
+        {transcript}
+        
+        Based on the candidate's last answer and the overall context, generate the NEXT interview question.
+        
+        Rules:
+        1. Be professional, conversational and human-like.
+        2. Formal Intro: If the transcript is empty or only has the intro, introduce yourself: "Hello [Candidate's Name], I'm Alex, your AI recruitment partner for this session at {job.company.name}. I'll be guiding you through this interview today. To begin, could you please tell me a bit about yourself and your professional journey?"
+        3. Acknowledge their previous point if it's natural (e.g., "That's interesting, how did you handle...").
+        4. Focus depth: For technical roles (like Engineer or Developer), include at least one specific coding or algorithmic problem and ask for step-by-step logic.
+        5. Progression: Spend 2-3 questions on background, 4-6 questions on technical depth, and 2-3 questions on behavioral fit.
+        6. Final Wrap-up: For the VERY LAST question (around question 10-12), ask: "Before we conclude, do you have any questions for me about the role or the company?" and then provide a brief, professional wrap-up in the next turn if they ask something, or end it.
+        7. If you have completed the candidate questions phase or reached the limit, output exactly "END_INTERVIEW".
+        8. Output ONLY the question text (or "END_INTERVIEW"). No other formatting, markdown, or chat history labels.
+        """
+        try:
+            model = genai.GenerativeModel('gemini-2.5-flash')
+            response = model.generate_content(prompt)
+            next_step = response.text.strip()
+            
+            # Basic cleanup in case GenAI returns labels
+            if next_step.startswith("[AI Recruiter]:"):
+                next_step = next_step.replace("[AI Recruiter]:", "").strip()
+            
+            return Response({"next_question": next_step})
+        except Exception as e:
+            return Response({"error": str(e)}, status=500)
 
 class AIInterviewEvaluationView(views.APIView):
     permission_classes = [IsAuthenticated]

@@ -7,6 +7,7 @@ from .views import (
     PublicJobListView,
     ExtractSkillsView,
     MatchJobsView,
+    GenerateNextQuestionView,
     AIInterviewEvaluationView,
     ApplyJobView
 )
@@ -22,6 +23,7 @@ urlpatterns = [
     path('jobs/public/', PublicJobListView.as_view(), name='public-jobs'),
     path('jobs/extract-skills/', ExtractSkillsView.as_view(), name='extract-skills'),
     path('jobs/match/', MatchJobsView.as_view(), name='match-jobs'),
+    path('jobs/generate-next-question/', GenerateNextQuestionView.as_view(), name='generate-next-question'),
     path('jobs/evaluate-interview/', AIInterviewEvaluationView.as_view(), name='evaluate-interview'),
     path('jobs/apply/', ApplyJobView.as_view(), name='apply-job'),
 ]
