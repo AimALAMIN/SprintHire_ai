@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { supabase } from "@/lib/supabase";
-import { Upload, FileText, Briefcase, Zap, CheckCircle2, ChevronRight, AlertCircle } from "lucide-react";
+import { Upload, FileText, Briefcase, Zap, CheckCircle2, ChevronRight, AlertCircle, Save } from "lucide-react";
 import SidebarLayout from "@/components/SidebarLayout";
 
 export default function ResumeAnalyzerPage() {
@@ -12,6 +12,15 @@ export default function ResumeAnalyzerPage() {
     const [result, setResult] = useState<any>(null);
     const [error, setError] = useState<string | null>(null);
     const [isDragging, setIsDragging] = useState(false);
+    const [savedResumes, setSavedResumes] = useState<any[]>([]);
+    const [selectedResumeId, setSelectedResumeId] = useState<string | null>(null);
+    const [useSaved, setUseSaved] = useState(false);
+    const [toast, setToast] = useState<{ message: string; type: "success" | "error" } | null>(null);
+
+    const showToast = (message: string, type: "success" | "error" = "success") => {
+        setToast({ message, type });
+        setTimeout(() => setToast(null), 3000);
+    };
 
     const handleDragOver = (e: React.DragEvent) => {
         e.preventDefault();
@@ -34,11 +43,28 @@ export default function ResumeAnalyzerPage() {
     const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         if (e.target.files && e.target.files[0]) {
             setFile(e.target.files[0]);
+            setSelectedResumeId(null);
         }
     };
 
+    useEffect(() => {
+        const fetchResumes = async () => {
+            const { data: { session } } = await supabase.auth.getSession();
+            if (!session) return;
+            try {
+                const response = await fetch("http://localhost:8000/api/resume/save-to-profile/", {
+                    headers: { "Authorization": `Bearer ${session.access_token}` }
+                });
+                if (response.ok) setSavedResumes(await response.json());
+            } catch (err) {
+                console.error("Error fetching resumes:", err);
+            }
+        };
+        fetchResumes();
+    }, []);
+
     const handleAnalyze = async () => {
-        if (!file || !jd) {
+        if ((!file && !selectedResumeId) || !jd) {
             setError("Please provide both a resume and a job description.");
             return;
         }
@@ -57,7 +83,11 @@ export default function ResumeAnalyzerPage() {
 
         try {
             const formData = new FormData();
-            formData.append("resume", file);
+            if (selectedResumeId) {
+                formData.append("resume_id", selectedResumeId);
+            } else if (file) {
+                formData.append("resume", file);
+            }
             formData.append("jd", jd);
 
             const response = await fetch("http://localhost:8000/api/resume/upload/", {
@@ -78,6 +108,48 @@ export default function ResumeAnalyzerPage() {
         } catch (err: any) {
             console.error(err);
             setError(err.message || "An error occurred during analysis.");
+        } finally {
+            setAnalyzing(false);
+        }
+    };
+
+    const handleSaveToProfile = async () => {
+        if (!result) return;
+        setAnalyzing(true);
+        setError(null);
+
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session) {
+            setError("Session expired. Please log in again.");
+            setAnalyzing(false);
+            return;
+        }
+
+        const formData = new FormData();
+        formData.append("name", file?.name || "Analyzed Resume");
+        formData.append("resume_text", result.resume_text);
+        if (file) {
+            formData.append("resume", file);
+        }
+
+        try {
+            const response = await fetch("http://localhost:8000/api/resume/save-to-profile/", {
+                method: "POST",
+                headers: {
+                    "Authorization": `Bearer ${session.access_token}`
+                },
+                body: formData,
+            });
+
+            if (!response.ok) {
+                const errData = await response.json().catch(() => ({}));
+                throw new Error(errData.error || "Failed to save to profile");
+            }
+
+            showToast("Resume saved to profile successfully!");
+        } catch (err: any) {
+            console.error(err);
+            setError(err.message || "Failed to save to profile.");
         } finally {
             setAnalyzing(false);
         }
@@ -108,23 +180,64 @@ export default function ResumeAnalyzerPage() {
                                     <FileText className="w-5 h-5 text-blue-600" />
                                     <h2 className="text-lg font-bold tracking-tight text-slate-900">1. Upload Resume</h2>
                                 </div>
-                                <p className="text-sm text-slate-500 mb-6 font-medium">Upload the candidate&apos;s PDF resume for parsing.</p>
+                                <p className="text-sm text-slate-500 mb-6 font-medium">Choose an existing resume or upload a new one.</p>
 
-                                <label
-                                    className={`flex flex-col items-center justify-center w-full h-40 border-2 ${isDragging ? "border-blue-500 bg-blue-50" : "border-slate-200 bg-slate-50"} border-dashed rounded-xl cursor-pointer hover:bg-slate-100 transition-colors group relative`}
-                                    onDragOver={handleDragOver}
-                                    onDragLeave={handleDragLeave}
-                                    onDrop={handleDrop}
-                                >
-                                    <div className="flex flex-col items-center justify-center pt-5 pb-6 pointer-events-none">
-                                        <Upload className={`w-8 h-8 ${isDragging ? "text-blue-600" : "text-slate-400"} group-hover:text-blue-600 transition-colors mb-3`} />
-                                        <p className="mb-2 text-sm text-slate-600 font-medium">
-                                            <span className="text-blue-600 font-bold">Click to upload</span> or drag and drop
-                                        </p>
-                                        <p className="text-xs text-slate-400 font-bold tracking-wider">PDF ONLY (MAX. 5MB)</p>
+                                <div className="flex bg-slate-100 p-1 rounded-xl mb-6">
+                                    <button
+                                        onClick={() => setUseSaved(false)}
+                                        className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all ${!useSaved ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
+                                    >
+                                        UPLOAD NEW
+                                    </button>
+                                    <button
+                                        onClick={() => setUseSaved(true)}
+                                        className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all ${useSaved ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
+                                    >
+                                        SAVED RESUMES ({savedResumes.length})
+                                    </button>
+                                </div>
+
+                                {!useSaved ? (
+                                    <label
+                                        className={`flex flex-col items-center justify-center w-full h-40 border-2 ${isDragging ? "border-blue-500 bg-blue-50" : "border-slate-200 bg-slate-50"} border-dashed rounded-xl cursor-pointer hover:bg-slate-100 transition-colors group relative`}
+                                        onDragOver={handleDragOver}
+                                        onDragLeave={handleDragLeave}
+                                        onDrop={handleDrop}
+                                    >
+                                        <div className="flex flex-col items-center justify-center pt-5 pb-6 pointer-events-none">
+                                            <Upload className={`w-8 h-8 ${isDragging ? "text-blue-600" : "text-slate-400"} group-hover:text-blue-600 transition-colors mb-3`} />
+                                            <p className="mb-2 text-sm text-slate-600 font-medium">
+                                                <span className="text-blue-600 font-bold">Click to upload</span> or drag and drop
+                                            </p>
+                                            <p className="text-xs text-slate-400 font-bold tracking-wider">PDF ONLY (MAX. 5MB)</p>
+                                        </div>
+                                        <input type="file" className="hidden" accept=".pdf" onChange={handleFileChange} />
+                                    </label>
+                                ) : (
+                                    <div className="space-y-3 max-h-40 overflow-y-auto pr-1">
+                                        {savedResumes.length === 0 ? (
+                                            <div className="text-center py-8 bg-slate-50 rounded-xl border border-dashed border-slate-200">
+                                                <p className="text-slate-400 text-xs font-medium">No saved resumes found.</p>
+                                            </div>
+                                        ) : (
+                                            savedResumes.map((resume) => (
+                                                <button
+                                                    key={resume.id}
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setSelectedResumeId(resume.id);
+                                                        setFile(null);
+                                                    }}
+                                                    className={`w-full flex items-center gap-3 p-3 rounded-xl border transition-all text-left ${selectedResumeId === resume.id ? 'border-blue-600 bg-blue-50' : 'border-slate-200 bg-slate-50 hover:border-slate-300'}`}
+                                                >
+                                                    <FileText className={`w-4 h-4 ${selectedResumeId === resume.id ? 'text-blue-600' : 'text-slate-400'}`} />
+                                                    <span className={`text-xs font-bold truncate ${selectedResumeId === resume.id ? 'text-blue-900' : 'text-slate-700'}`}>{resume.name}</span>
+                                                    {selectedResumeId === resume.id && <CheckCircle2 className="w-4 h-4 text-blue-600 ml-auto shrink-0" />}
+                                                </button>
+                                            ))
+                                        )}
                                     </div>
-                                    <input type="file" className="hidden" accept=".pdf" onChange={handleFileChange} />
-                                </label>
+                                )}
                                 {file && (
                                     <div className="mt-4 p-3 bg-blue-50 border border-blue-100 rounded-xl flex items-center gap-3">
                                         <CheckCircle2 className="w-5 h-5 text-blue-600" />
@@ -158,7 +271,7 @@ export default function ResumeAnalyzerPage() {
 
                             <button
                                 onClick={handleAnalyze}
-                                disabled={analyzing || !file || !jd}
+                                disabled={analyzing || (!file && !selectedResumeId) || !jd}
                                 className="w-full py-4 bg-blue-600 hover:bg-blue-700 disabled:bg-slate-200 disabled:text-slate-400 text-white rounded-xl font-bold flex items-center justify-center gap-2 transition-all shadow-md disabled:shadow-none tracking-wide"
                             >
                                 {analyzing ? (
@@ -253,7 +366,15 @@ export default function ResumeAnalyzerPage() {
                                         </div>
                                     </div>
 
-                                    <div className="border-t border-slate-200 pt-6 mt-6">
+                                    <div className="border-t border-slate-200 pt-6 mt-6 space-y-3">
+                                        <button 
+                                            onClick={handleSaveToProfile}
+                                            disabled={!!selectedResumeId || analyzing}
+                                            className="w-full py-4 bg-blue-600 hover:bg-blue-700 disabled:bg-slate-100 disabled:text-slate-400 text-white rounded-xl font-bold transition-all text-sm tracking-wide shadow-md flex items-center justify-center gap-2"
+                                        >
+                                            <Save className="w-4 h-4" />
+                                            {selectedResumeId ? "ALREADY IN PROFILE" : "SAVE TO MY PROFILE"}
+                                        </button>
                                         <button className="w-full py-4 bg-slate-900 hover:bg-slate-800 text-white rounded-xl font-bold transition-colors text-sm tracking-wide shadow-md">
                                             PROCEED TO ADAPTIVE INTERVIEW
                                         </button>
@@ -272,6 +393,14 @@ export default function ResumeAnalyzerPage() {
                         </div>
                     </div>
                 </div>
+                
+                {/* Toast Notification */}
+                {toast && (
+                    <div className={`fixed bottom-8 right-8 px-6 py-4 rounded-xl shadow-2xl flex items-center gap-3 animate-in fade-in slide-in-from-bottom-4 duration-300 z-50 ${toast.type === 'success' ? 'bg-emerald-600 text-white' : 'bg-red-600 text-white'}`}>
+                        {toast.type === 'success' ? <CheckCircle2 className="w-5 h-5" /> : <AlertCircle className="w-5 h-5" />}
+                        <p className="font-bold text-sm tracking-wide">{toast.message}</p>
+                    </div>
+                )}
             </div>
         </SidebarLayout>
     );

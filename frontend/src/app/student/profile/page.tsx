@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import SidebarLayout from "@/components/SidebarLayout";
-import { User, Phone, Mail, Link as LinkIcon, Github, Linkedin, Calendar, BadgeInfo, Save, AlertCircle } from "lucide-react";
+import { User, Phone, Mail, Link as LinkIcon, Github, Linkedin, Calendar, BadgeInfo, Save, AlertCircle, FileText, Plus } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 
 export default function ProfilePage() {
@@ -19,6 +19,13 @@ export default function ProfilePage() {
         portfolio_url: "",
         bio: "",
     });
+    const [resumes, setResumes] = useState<any[]>([]);
+    const [toast, setToast] = useState<{ message: string; type: "success" | "error" } | null>(null);
+
+    const showToast = (message: string, type: "success" | "error" = "success") => {
+        setToast({ message, type });
+        setTimeout(() => setToast(null), 3000);
+    };
 
     useEffect(() => {
         const fetchProfile = async () => {
@@ -52,7 +59,25 @@ export default function ProfilePage() {
             }
         };
 
+        const fetchResumes = async () => {
+            const { data: { session } } = await supabase.auth.getSession();
+            if (!session) return;
+
+            try {
+                const response = await fetch("http://localhost:8000/api/resume/save-to-profile/", {
+                    headers: { "Authorization": `Bearer ${session.access_token}` }
+                });
+                if (response.ok) {
+                    const data = await response.json();
+                    setResumes(data);
+                }
+            } catch (err) {
+                console.error("Error fetching resumes:", err);
+            }
+        };
+
         fetchProfile();
+        fetchResumes();
     }, []);
 
     const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
@@ -89,12 +114,57 @@ export default function ProfilePage() {
                 throw new Error(errData.detail || errData.error || "Failed to save profile");
             }
 
-            alert("Profile info saved successfully!");
+            showToast("Profile info saved successfully!");
         } catch (err: any) {
             console.error(err);
             setError(err.message || "An error occurred while saving.");
         } finally {
             setLoading(false);
+        }
+    };
+
+    const [uploading, setUploading] = useState(false);
+
+    const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+
+        setUploading(true);
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session) {
+            setError("Session expired. Please log in again.");
+            setUploading(false);
+            return;
+        }
+
+        const formData = new FormData();
+        formData.append("resume", file);
+
+        try {
+            const response = await fetch("http://localhost:8000/api/resume/save-to-profile/", {
+                method: "POST",
+                headers: {
+                    "Authorization": `Bearer ${session.access_token}`
+                },
+                body: formData,
+            });
+
+            if (!response.ok) throw new Error("Upload failed");
+            
+            // Refresh list
+            const res = await fetch("http://localhost:8000/api/resume/save-to-profile/", {
+                headers: { "Authorization": `Bearer ${session.access_token}` }
+            });
+            if (res.ok) setResumes(await res.json());
+            
+            showToast("Resume uploaded successfully!");
+        } catch (err: any) {
+            console.error(err);
+            setError(err.message || "Failed to upload resume.");
+        } finally {
+            setUploading(false);
+            // Clear input
+            e.target.value = "";
         }
     };
 
@@ -279,6 +349,73 @@ export default function ProfilePage() {
                         </div>
                     </div>
 
+                    {/* Section 3: Your Resumes */}
+                    <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
+                        <div className="px-6 py-4 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
+                            <div className="flex items-center gap-2">
+                                <FileText className="w-5 h-5 text-blue-600" />
+                                <h2 className="text-lg font-bold text-slate-800">Your Resumes</h2>
+                            </div>
+                            <div>
+                                <input
+                                    type="file"
+                                    id="resume-upload"
+                                    className="hidden"
+                                    accept=".pdf"
+                                    onChange={handleUpload}
+                                    disabled={uploading}
+                                />
+                                <label
+                                    htmlFor="resume-upload"
+                                    className={`px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-lg cursor-pointer transition-all shadow-sm flex items-center gap-2 ${uploading ? 'opacity-50 cursor-not-allowed' : ''}`}
+                                >
+                                    {uploading ? (
+                                        <div className="w-3 h-3 border-2 border-white/40 border-t-white rounded-full animate-spin"></div>
+                                    ) : (
+                                        <Plus className="w-3 h-3" />
+                                    )}
+                                    UPLOAD NEW
+                                </label>
+                            </div>
+                        </div>
+                        <div className="p-6">
+                            {resumes.length === 0 ? (
+                                <div className="text-center py-8 bg-slate-50 rounded-xl border border-dashed border-slate-200">
+                                    <FileText className="w-10 h-10 text-slate-300 mx-auto mb-3" />
+                                    <p className="text-slate-500 font-medium">No resumes uploaded yet.</p>
+                                    <p className="text-xs text-slate-400 mt-1">Files you save in the Analyzer or Builder will appear here.</p>
+                                </div>
+                            ) : (
+                                <div className="space-y-3">
+                                    {resumes.map((resume) => (
+                                        <div key={resume.id} className="flex items-center justify-between p-4 bg-slate-50 border border-slate-200 rounded-xl hover:border-blue-300 transition-colors group">
+                                            <div className="flex items-center gap-3">
+                                                <div className="w-10 h-10 rounded-lg bg-white border border-slate-200 flex items-center justify-center text-blue-600 group-hover:bg-blue-600 group-hover:text-white transition-all">
+                                                    <FileText className="w-5 h-5" />
+                                                </div>
+                                                <div>
+                                                    <p className="text-sm font-bold text-slate-800">{resume.name}</p>
+                                                    <p className="text-xs text-slate-500">{new Date(resume.created_at).toLocaleDateString()} • {resume.content_json ? 'Resume Builder' : 'PDF Upload'}</p>
+                                                </div>
+                                            </div>
+                                            <button 
+                                                type="button"
+                                                onClick={async () => {
+                                                    const { data: { session } } = await supabase.auth.getSession();
+                                                    if (!session) return alert("Session expired");
+                                                    window.open(`http://localhost:8000/api/resume/view/${resume.id}/?token=${session.access_token}`, '_blank');
+                                                }}
+                                                className="text-xs font-bold text-blue-600 hover:text-blue-700 underline"
+                                            >
+                                                VIEW
+                                            </button>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                    </div>
+
                     <div className="flex justify-end pt-4 gap-4">
                         <button
                             type="submit"
@@ -300,6 +437,13 @@ export default function ProfilePage() {
                     </div>
                 </form>
 
+                {/* Toast Notification */}
+                {toast && (
+                    <div className={`fixed bottom-8 right-8 px-6 py-4 rounded-xl shadow-2xl flex items-center gap-3 animate-in fade-in slide-in-from-bottom-4 duration-300 z-50 ${toast.type === 'success' ? 'bg-emerald-600 text-white' : 'bg-red-600 text-white'}`}>
+                        {toast.type === 'success' ? <Save className="w-5 h-5" /> : <AlertCircle className="w-5 h-5" />}
+                        <p className="font-bold text-sm tracking-wide">{toast.message}</p>
+                    </div>
+                )}
             </div>
         </SidebarLayout>
     );
