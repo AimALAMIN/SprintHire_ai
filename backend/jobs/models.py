@@ -61,3 +61,18 @@ class Resume(models.Model):
 
     def __str__(self):
         return f"{self.name} ({self.user.username})"
+
+class ProctoringViolation(models.Model):
+    VIOLATION_TYPES = [
+        ('no_face', 'No Face Detected'),
+        ('multiple_faces', 'Multiple Faces Detected'),
+        ('face_mismatch', 'Identity Mismatch'),
+        ('tab_switch', 'Tab Switching'),
+    ]
+    application = models.ForeignKey(Application, on_delete=models.CASCADE, related_name='violations')
+    violation_type = models.CharField(max_length=50, choices=VIOLATION_TYPES)
+    timestamp = models.DateTimeField(auto_now_add=True)
+    details = models.TextField(blank=True)
+
+    def __str__(self):
+        return f"Violation {self.violation_type} by {self.application.user.username}"

@@ -9,7 +9,8 @@ from .views import (
     MatchJobsView,
     GenerateNextQuestionView,
     AIInterviewEvaluationView,
-    ApplyJobView
+    ApplyJobView,
+    LogProctoringViolationView
 )
 
 urlpatterns = [
@@ -26,4 +27,5 @@ urlpatterns = [
     path('jobs/generate-next-question/', GenerateNextQuestionView.as_view(), name='generate-next-question'),
     path('jobs/evaluate-interview/', AIInterviewEvaluationView.as_view(), name='evaluate-interview'),
     path('jobs/apply/', ApplyJobView.as_view(), name='apply-job'),
+    path('jobs/log-violation/', LogProctoringViolationView.as_view(), name='log-violation'),
 ]

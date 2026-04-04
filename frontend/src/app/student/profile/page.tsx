@@ -18,6 +18,7 @@ export default function ProfilePage() {
         github_url: "",
         portfolio_url: "",
         bio: "",
+        profile_photo: null as any,
     });
     const [resumes, setResumes] = useState<any[]>([]);
     const [toast, setToast] = useState<{ message: string; type: "success" | "error" } | null>(null);
@@ -50,6 +51,7 @@ export default function ProfilePage() {
                         github_url: data.github_url || "",
                         portfolio_url: data.portfolio_url || "",
                         bio: data.bio || "",
+                        profile_photo: data.profile_photo || null,
                     });
                 }
             } catch (err) {
@@ -97,16 +99,21 @@ export default function ProfilePage() {
         }
 
         try {
+            const fd = new FormData();
+            Object.entries(formData).forEach(([key, value]) => {
+                if (key === 'profile_photo') {
+                    if (value instanceof File) fd.append(key, value);
+                } else if (value !== null && value !== undefined) {
+                    fd.append(key, String(value));
+                }
+            });
+
             const response = await fetch("http://localhost:8000/api/auth/profile/", {
                 method: "POST",
                 headers: {
-                    "Content-Type": "application/json",
                     "Authorization": `Bearer ${session.access_token}`
                 },
-                body: JSON.stringify({
-                    ...formData,
-                    age: formData.age ? parseInt(formData.age) : null
-                }),
+                body: fd,
             });
 
             if (!response.ok) {
@@ -281,6 +288,45 @@ export default function ProfilePage() {
                                 </div>
                             </div>
 
+                        </div>
+                    </div>
+
+                    {/* Section: Profile Photo */}
+                    <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden mb-8">
+                        <div className="px-6 py-4 border-b border-slate-100 bg-slate-50 flex items-center gap-2">
+                            <User className="w-5 h-5 text-blue-600" />
+                            <h2 className="text-lg font-bold text-slate-800">Identity Verification Photo</h2>
+                        </div>
+                        <div className="p-6 flex flex-col md:flex-row items-center gap-8">
+                            <div className="w-32 h-32 rounded-2xl bg-slate-100 border-2 border-dashed border-slate-300 flex items-center justify-center overflow-hidden shrink-0 relative group">
+                                {formData.profile_photo ? (
+                                    <img 
+                                        src={typeof formData.profile_photo === 'string' ? (formData.profile_photo.startsWith('http') ? formData.profile_photo : `http://localhost:8000${formData.profile_photo}`) : URL.createObjectURL(formData.profile_photo)} 
+                                        alt="Profile" 
+                                        className="w-full h-full object-cover"
+                                    />
+                                ) : (
+                                    <User className="w-12 h-12 text-slate-300" />
+                                )}
+                                <div className="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+                                    <p className="text-[10px] text-white font-black uppercase tracking-widest">Update</p>
+                                </div>
+                                <input 
+                                    type="file" 
+                                    accept="image/*" 
+                                    className="absolute inset-0 opacity-0 cursor-pointer" 
+                                    onChange={(e) => {
+                                        const file = e.target.files?.[0];
+                                        if (file) setFormData({ ...formData, profile_photo: file });
+                                    }}
+                                />
+                            </div>
+                            <div className="flex-1">
+                                <h3 className="text-sm font-black text-slate-900 uppercase tracking-tight mb-2">Requirement for AI Interviews</h3>
+                                <p className="text-xs text-slate-500 leading-relaxed max-w-sm">
+                                    Please upload a clear, front-facing profile photo. Our AI will use this to verify your identity during live interview sessions. <span className="text-blue-600 font-bold">Interviews cannot start without a verified photo.</span>
+                                </p>
+                            </div>
                         </div>
                     </div>
 

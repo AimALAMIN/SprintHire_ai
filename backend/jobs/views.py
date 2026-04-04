@@ -294,3 +294,30 @@ class ApplyJobView(generics.CreateAPIView):
             raise ValidationError("You have already applied for this job.")
 
         serializer.save(user=self.request.user)
+
+class LogProctoringViolationView(views.APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, *args, **kwargs):
+        job_id = request.data.get('job_id')
+        violation_type = request.data.get('violation_type')
+        details = request.data.get('details', '')
+
+        if not job_id or not violation_type:
+            return Response({"error": "job_id and violation_type are required"}, status=400)
+
+        try:
+            # Find the active application for this job
+            application = Application.objects.get(job_id=job_id, user=request.user)
+            
+            from .models import ProctoringViolation
+            ProctoringViolation.objects.create(
+                application=application,
+                violation_type=violation_type,
+                details=details
+            )
+            return Response({"message": "Violation logged successfully"}, status=201)
+        except Application.DoesNotExist:
+            return Response({"error": "No active application found for this job"}, status=404)
+        except Exception as e:
+            return Response({"error": str(e)}, status=500)

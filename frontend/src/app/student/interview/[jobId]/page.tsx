@@ -6,6 +6,7 @@ import { useParams, useRouter } from "next/navigation";
 import { Mic, Navigation, Star, FileText, CheckCircle2, Play, Square, Loader2, ArrowRight, Briefcase, Activity } from "lucide-react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
+import * as faceapi from "face-api.js";
 
 export default function InterviewEnvironment() {
   const params = useParams();
@@ -34,6 +35,13 @@ export default function InterviewEnvironment() {
   const [motionScore, setMotionScore] = useState(0);
   const [isRotating, setIsRotating] = useState(false);
   const [candidateName, setCandidateName] = useState("Candidate");
+  const [profilePhoto, setProfilePhoto] = useState<string | null>(null);
+  const [referenceDescriptor, setReferenceDescriptor] = useState<Float32Array | null>(null);
+  const [modelsLoaded, setModelsLoaded] = useState(false);
+  const [isModelLoading, setIsModelLoading] = useState(false);
+  const [proctoringStarted, setProctoringStarted] = useState(false);
+  const [faceCheckStatus, setFaceCheckStatus] = useState<'verifying' | 'matched' | 'mismatch' | 'none' | 'multiple'>('verifying');
+  
   const audioContextRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
   const micStreamRef = useRef<MediaStream | null>(null);
@@ -41,6 +49,7 @@ export default function InterviewEnvironment() {
   const recognitionRef = useRef<any>(null);
   const prevTranscriptRef = useRef<string>("");
   const videoRef = useRef<HTMLVideoElement>(null);
+  const proctoringIntervalRef = useRef<any>(null);
 
   // Initialize Webcam (when UI is ready or in instructions step)
   useEffect(() => {
@@ -98,14 +107,7 @@ export default function InterviewEnvironment() {
   useEffect(() => {
     const handleVisibilityChange = () => {
       if (document.hidden && !evaluation && job && !disqualified && !isFinished) {
-         setWarnings((prev) => {
-            const next = prev + 1;
-            if (next >= 3) {
-                setDisqualified(true);
-                window.speechSynthesis.cancel();
-            }
-            return next;
-         });
+         handleNewWarning('tab_switch', 'User left the interview tab');
          if (!disqualified) {
             alert(`SECURITY WARNING: You have left the interview tab. This is warning ${warnings + 1} of 3. You will be automatically disqualified on the 3rd attempt.`);
          }
@@ -129,10 +131,12 @@ export default function InterviewEnvironment() {
   };
 
   useEffect(() => {
-    async function loadJob() {
+    async function loadJobAndProfile() {
       try {
         const { data: { session } } = await supabase.auth.getSession();
         const token = session?.access_token;
+        
+        // 1. Load Job
         const res = await fetch("http://localhost:8000/api/jobs/public/", {
           headers: { "Authorization": `Bearer ${token}` }
         });
@@ -140,32 +144,159 @@ export default function InterviewEnvironment() {
           const jobs = await res.json();
           const j = jobs.find((x: any) => String(x.id) === String(jobId));
           setJob(j);
-          
-          if (session?.user?.user_metadata?.full_name) {
-              setCandidateName(session.user.user_metadata.full_name);
-          } else if (session?.user?.email) {
-              setCandidateName(session.user.email.split('@')[0]);
-          }
-          
-          setStep('instructions');
         } else {
           setError("Failed to load job details.");
         }
-      } catch (err) {
-        console.error("Error loading job details", err);
-        setError("Connection error.");
-      } finally {
-          if (step === 'loading' && !job) {
-               // Stay in loading
+
+        // 2. Load Profile (for photo and name)
+        const profileRes = await fetch("http://localhost:8000/api/auth/profile/", {
+          headers: { "Authorization": `Bearer ${token}` }
+        });
+        if (profileRes.ok) {
+          const profileData = await profileRes.json();
+          if (profileData.full_name) setCandidateName(profileData.full_name);
+          if (profileData.profile_photo) {
+             setProfilePhoto(profileData.profile_photo.startsWith('http') ? profileData.profile_photo : `http://localhost:8000${profileData.profile_photo}`);
           }
+        }
+
+        setStep('instructions');
+      } catch (err) {
+        console.error("Error loading details", err);
+        setError("Connection error.");
       }
     }
-    loadJob();
+    loadJobAndProfile();
     
     return () => {
       window.speechSynthesis.cancel();
     };
   }, [jobId]);
+
+  // Load face-api models and compute reference descriptor
+  useEffect(() => {
+    const loadModels = async () => {
+      if (isModelLoading || modelsLoaded) return;
+      setIsModelLoading(true);
+      try {
+        const MODEL_URL = '/models';
+        // Note: Ensure all shards (e.g. shard1, shard2) are present in public/models
+        await Promise.all([
+          faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
+          faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL),
+          faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL),
+        ]);
+        console.log("Face-api models loaded successfully");
+        setModelsLoaded(true);
+      } catch (err) {
+        console.error("Face model loading failed:", err);
+        setError("AI Proctoring models could not be loaded. Please check your internet or refresh.");
+      } finally {
+        setIsModelLoading(false);
+      }
+    };
+    loadModels();
+  }, []);
+
+  useEffect(() => {
+    if (modelsLoaded && profilePhoto && !referenceDescriptor) {
+      const computeReference = async () => {
+        try {
+          const img = await faceapi.fetchImage(profilePhoto);
+          const detection = await faceapi.detectSingleFace(img, new faceapi.TinyFaceDetectorOptions({ inputSize: 256, scoreThreshold: 0.5 }))
+            .withFaceLandmarks()
+            .withFaceDescriptor();
+          
+          if (detection) {
+            setReferenceDescriptor(detection.descriptor);
+          } else {
+             console.warn("Could not find face in profile photo. Identity verification might be limited.");
+          }
+        } catch (err) {
+          console.error("Error computing reference descriptor:", err);
+        }
+      };
+      computeReference();
+    }
+  }, [modelsLoaded, profilePhoto, referenceDescriptor]);
+
+  const logViolation = async (type: string, details: string) => {
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      await fetch("http://localhost:8000/api/jobs/log-violation/", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${session?.access_token}`
+        },
+        body: JSON.stringify({
+          job_id: jobId,
+          violation_type: type,
+          details: details
+        })
+      });
+    } catch (err) {
+      console.error("Failed to log violation", err);
+    }
+  };
+
+  // Main Proctoring Loop
+  useEffect(() => {
+    if (step === 'interview' && !proctoringStarted && videoRef.current && referenceDescriptor && modelsLoaded) {
+       setProctoringStarted(true);
+       
+       proctoringIntervalRef.current = setInterval(async () => {
+          const video = videoRef.current;
+          if (!video || disqualified || isFinished || evaluation) return;
+
+          // Safety check: video must be ready and have dimensions to avoid tensor errors
+          if (video.readyState !== 4 || video.videoWidth === 0) return;
+
+          try {
+            const detections = await faceapi.detectAllFaces(video, new faceapi.TinyFaceDetectorOptions({ inputSize: 256, scoreThreshold: 0.5 }))
+              .withFaceLandmarks()
+              .withFaceDescriptors();
+
+            if (detections.length === 0) {
+                setFaceCheckStatus('none');
+                handleNewWarning('no_face', 'No face detected in camera feed');
+            } else if (detections.length > 1) {
+                setFaceCheckStatus('multiple');
+                handleNewWarning('multiple_faces', `${detections.length} faces detected in camera feed`);
+            } else {
+                // 1 face detected, check identity
+                const faceMatcher = new faceapi.FaceMatcher(referenceDescriptor, 0.6);
+                const bestMatch = faceMatcher.findBestMatch(detections[0].descriptor);
+                
+                if (bestMatch.label === 'unknown') {
+                    setFaceCheckStatus('mismatch');
+                    handleNewWarning('face_mismatch', 'Detected face does not match profile photo');
+                } else {
+                    setFaceCheckStatus('matched');
+                }
+            }
+          } catch (err) {
+            console.error("Proctoring detection error:", err);
+          }
+       }, 3000);
+    }
+
+    return () => {
+      if (proctoringIntervalRef.current) clearInterval(proctoringIntervalRef.current);
+    };
+  }, [step, referenceDescriptor, disqualified, isFinished, evaluation, modelsLoaded]);
+
+  const handleNewWarning = (type: string, details: string) => {
+      setWarnings(prev => {
+          const next = prev + 1;
+          logViolation(type, details);
+          if (next >= 3) {
+              setDisqualified(true);
+              window.speechSynthesis.cancel();
+          }
+          return next;
+      });
+  };
 
   // Room Scan & Motion Detection Logic
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -337,6 +468,7 @@ export default function InterviewEnvironment() {
         }
         
         const recognition = new SpeechRecognition();
+        recognition.lang = 'en-US';
         recognition.continuous = true;
         recognition.interimResults = true;
         
@@ -353,7 +485,15 @@ export default function InterviewEnvironment() {
 
         recognition.onerror = (event: any) => {
           console.error("Speech recognition error:", event.error);
-          alert("Microphone error: " + event.error + ". Make sure you clicked 'Allow' in your browser permissions!");
+          
+          let helpMsg = "Microphone error: " + event.error + ". ";
+          if (event.error === 'service-not-allowed') {
+            helpMsg += "This usually happens if you are using Brave or another browser that blocks speech services, or if you're not on HTTPS.";
+          } else {
+            helpMsg += "Make sure you clicked 'Allow' in your browser permissions!";
+          }
+          
+          alert(helpMsg);
           setRecording(false);
         };
 
@@ -549,7 +689,13 @@ export default function InterviewEnvironment() {
                     )}
 
                     <button 
-                        onClick={() => setStep('roomScan')}
+                        onClick={() => {
+                            if (!profilePhoto) {
+                                setError("Identity verification photo required. Please upload one in your profile.");
+                                return;
+                            }
+                            setStep('roomScan');
+                        }}
                         className="w-full bg-slate-900 hover:bg-black text-white py-4 rounded-2xl font-bold transition-all shadow-xl shadow-slate-900/10 flex items-center justify-center gap-3 group"
                     >
                         Continue to Room Scan
@@ -798,6 +944,29 @@ export default function InterviewEnvironment() {
                                     <span className="text-white text-[10px] font-black uppercase tracking-widest">{candidateName} (You)</span>
                                 </div>
                                 <Activity className="w-4 h-4 text-emerald-400 opacity-60" />
+                            </div>
+                            
+                            {/* Face Status Indicator */}
+                            <div className="flex items-center gap-2 mt-1">
+                                {faceCheckStatus === 'matched' ? (
+                                    <div className="flex items-center gap-1.5 px-2 py-0.5 bg-emerald-500/20 border border-emerald-500/40 rounded-full">
+                                        <div className="w-1 h-1 bg-emerald-400 rounded-full shadow-[0_0_5px_rgba(52,211,153,0.8)]" />
+                                        <span className="text-[7px] text-emerald-400 font-black uppercase tracking-widest">ID VERIFIED</span>
+                                    </div>
+                                ) : faceCheckStatus === 'verifying' ? (
+                                    <div className="flex items-center gap-1.5 px-2 py-0.5 bg-blue-500/20 border border-blue-500/40 rounded-full">
+                                        <Loader2 className="w-1.5 h-1.5 text-blue-400 animate-spin" />
+                                        <span className="text-[7px] text-blue-400 font-black uppercase tracking-widest">VERIFYING...</span>
+                                    </div>
+                                ) : (
+                                    <div className="flex items-center gap-1.5 px-2 py-0.5 bg-red-500/20 border border-red-500/40 rounded-full animate-pulse">
+                                        <div className="w-1 h-1 bg-red-400 rounded-full" />
+                                        <span className="text-[7px] text-red-400 font-black uppercase tracking-widest">
+                                            {faceCheckStatus === 'mismatch' ? 'IDENTITY MISMATCH' : 
+                                             faceCheckStatus === 'none' ? 'NO FACE DETECTED' : 'MULTIPLE FACES'}
+                                        </span>
+                                    </div>
+                                )}
                             </div>
                             <div className="w-full bg-white/10 h-1 rounded-full overflow-hidden mt-1">
                                 <div className="bg-emerald-500 h-full transition-all duration-75" style={{ width: `${Math.min(micLevel * 2, 100)}%` }} />
