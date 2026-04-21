@@ -6,8 +6,8 @@ import google.generativeai as genai
 from rest_framework import generics, status, views
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
-from .models import CompanyProfile, Job, Application
-from .serializers import CompanyProfileSerializer, JobSerializer, ApplicationSerializer
+from .models import CompanyProfile, Job, Application, ScheduledInterview
+from .serializers import CompanyProfileSerializer, JobSerializer, ApplicationSerializer, ScheduledInterviewSerializer
 
 api_key = os.getenv("GEMINI_API_KEY")
 if api_key:
@@ -116,7 +116,7 @@ class ExtractSkillsView(views.APIView):
         Resume: {resume_text}
         """
         try:
-            model = genai.GenerativeModel('gemini-2.5-flash')
+            model = genai.GenerativeModel('gemini-3.1-flash-lite-preview')
             response = model.generate_content(prompt)
             
             import re
@@ -171,36 +171,85 @@ class MatchJobsView(views.APIView):
         
         # New filtering logic: if there are jobs with >= 50% match, only show those.
         # Otherwise, show the top matches (up to 30) to ensure the user sees something.
-        high_quality_matches = [j for j in matched_jobs if j['match_percentage'] >= 50]
+        high_quality_matches = [j for j in matched_jobs if j.get('match_percentage') >= 50]
         
         if high_quality_matches:
             return Response(high_quality_matches)
         
-        return Response(matched_jobs[:30])
+        if matched_jobs:
+            return Response(matched_jobs[:30])
+
+        # Fallback: if no matches at all, show the latest 10 jobs to ensure the UI isn't empty
+        fallback_jobs = Job.objects.filter(is_active=True).order_by('-created_at')[:10]
+        serializer = JobSerializer(fallback_jobs, many=True)
+        return Response(serializer.data)
+
+
+class ScheduledInterviewListCreateView(generics.ListCreateAPIView):
+    serializer_class = ScheduledInterviewSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        return ScheduledInterview.objects.filter(user=self.request.user).order_by('scheduled_time')
+
+    def perform_create(self, serializer):
+        serializer.save(user=self.request.user)
+
+class ScheduledInterviewDetailView(generics.RetrieveUpdateDestroyAPIView):
+    serializer_class = ScheduledInterviewSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        return ScheduledInterview.objects.filter(user=self.request.user)
 
 class GenerateNextQuestionView(views.APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request, *args, **kwargs):
         job_id = request.data.get('job_id')
+        scheduled_id = request.data.get('scheduled_id')
         transcript = request.data.get('transcript', '')
 
-        if not job_id:
-            return Response({"error": "job_id is required"}, status=400)
+        title = ""
+        company_name = ""
+        description = ""
+        required_skills = []
 
-        try:
-            job = Job.objects.get(id=job_id)
-        except Job.DoesNotExist:
-            return Response({"error": "Job not found"}, status=404)
+        if scheduled_id:
+            try:
+                schedule = ScheduledInterview.objects.get(id=scheduled_id)
+                if schedule.job:
+                    title = schedule.job.title
+                    company_name = schedule.job.company.name
+                    description = schedule.job.description
+                    required_skills = schedule.job.required_skills
+                else:
+                    title = "Practice Interview"
+                    company_name = "SprintHire AI"
+                    description = schedule.custom_jd
+                    required_skills = []
+            except ScheduledInterview.DoesNotExist:
+                return Response({"error": "Schedule not found"}, status=404)
+        elif job_id:
+            try:
+                job = Job.objects.get(id=job_id)
+                title = job.title
+                company_name = job.company.name
+                description = job.description
+                required_skills = job.required_skills
+            except Job.DoesNotExist:
+                return Response({"error": "Job not found"}, status=404)
+        else:
+            return Response({"error": "job_id or scheduled_id is required"}, status=400)
 
         if not api_key:
             return Response({"error": "API Key not set"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
         prompt = f"""
-        You are an expert human-like interviewer for the role of '{job.title}'.
-        Company: {job.company.name}
-        Job Description: {job.description}
-        Required Skills: {', '.join(job.required_skills)}
+        You are an expert human-like interviewer for the role of '{title}'.
+        Company: {company_name}
+        Job Description: {description}
+        Required Skills: {', '.join(required_skills)}
         
         Current Interview Transcript (between [AI Recruiter] and [Candidate]):
         {transcript}
@@ -209,7 +258,7 @@ class GenerateNextQuestionView(views.APIView):
         
         Rules:
         1. Be professional, conversational and human-like.
-        2. Formal Intro: If the transcript is empty or only has the intro, introduce yourself: "Hello [Candidate's Name], I'm Alex, your AI recruitment partner for this session at {job.company.name}. I'll be guiding you through this interview today. To begin, could you please tell me a bit about yourself and your professional journey?"
+        2. Formal Intro: If the transcript is empty or only has the intro, introduce yourself: "Hello [Candidate's Name], I'm Alex, your AI recruitment partner for this session at {company_name}. I'll be guiding you through this interview today. To begin, could you please tell me a bit about yourself and your professional journey?"
         3. Acknowledge their previous point if it's natural (e.g., "That's interesting, how did you handle...").
         4. Focus depth: For technical roles (like Engineer or Developer), include at least one specific coding or algorithmic problem and ask for step-by-step logic.
         5. Progression: Spend 2-3 questions on background, 4-6 questions on technical depth, and 2-3 questions on behavioral fit.
@@ -218,7 +267,7 @@ class GenerateNextQuestionView(views.APIView):
         8. Output ONLY the question text (or "END_INTERVIEW"). No other formatting, markdown, or chat history labels.
         """
         try:
-            model = genai.GenerativeModel('gemini-2.5-flash')
+            model = genai.GenerativeModel('gemini-3.1-flash-lite-preview')
             response = model.generate_content(prompt)
             next_step = response.text.strip()
             
@@ -236,22 +285,48 @@ class AIInterviewEvaluationView(views.APIView):
     def post(self, request, *args, **kwargs):
         transcript = request.data.get('transcript', '')
         job_id = request.data.get('job_id')
+        scheduled_id = request.data.get('scheduled_id')
 
-        if not transcript or not job_id:
-            return Response({"error": "Transcript and job_id are required"}, status=400)
+        if not transcript or (not job_id and not scheduled_id):
+            return Response({"error": "Transcript and job_id or scheduled_id are required"}, status=400)
 
-        try:
-            job = Job.objects.get(id=job_id)
-        except Job.DoesNotExist:
-            return Response({"error": "Job not found"}, status=404)
+        title = ""
+        description = ""
+        required_skills = []
+
+        if scheduled_id:
+            try:
+                schedule = ScheduledInterview.objects.get(id=scheduled_id)
+                if schedule.job:
+                    title = schedule.job.title
+                    description = schedule.job.description
+                    required_skills = schedule.job.required_skills
+                else:
+                    title = "Practice Interview"
+                    description = schedule.custom_jd
+                    required_skills = []
+                
+                # Mark as completed
+                schedule.status = 'completed'
+                schedule.save()
+            except ScheduledInterview.DoesNotExist:
+                return Response({"error": "Schedule not found"}, status=404)
+        else:
+            try:
+                job = Job.objects.get(id=job_id)
+                title = job.title
+                description = job.description
+                required_skills = job.required_skills
+            except Job.DoesNotExist:
+                return Response({"error": "Job not found"}, status=404)
 
         if not api_key:
             return Response({"error": "API Key not set"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
         prompt = f"""
-        You are an expert AI recruiter. Evaluate the following interview transcript for the role of '{job.title}'.
-        Job Description: {job.description}
-        Required Skills: {', '.join(job.required_skills)}
+        You are an expert AI recruiter. Evaluate the following interview transcript for the role of '{title}'.
+        Job Description: {description}
+        Required Skills: {', '.join(required_skills)}
         
         Transcript: 
         {transcript}
@@ -303,21 +378,39 @@ class LogProctoringViolationView(views.APIView):
         violation_type = request.data.get('violation_type')
         details = request.data.get('details', '')
 
-        if not job_id or not violation_type:
-            return Response({"error": "job_id and violation_type are required"}, status=400)
+        scheduled_id = request.data.get('scheduled_id')
+
+        if not job_id and not scheduled_id:
+            return Response({"error": "job_id or scheduled_id is required"}, status=400)
 
         try:
-            # Find the active application for this job
-            application = Application.objects.get(job_id=job_id, user=request.user)
+            from .models import ProctoringViolation, Application, ScheduledInterview
             
-            from .models import ProctoringViolation
-            ProctoringViolation.objects.create(
-                application=application,
-                violation_type=violation_type,
-                details=details
-            )
+            violation_data = {
+                'violation_type': violation_type,
+                'details': details
+            }
+
+            if scheduled_id:
+                try:
+                    schedule = ScheduledInterview.objects.get(id=scheduled_id, user=request.user)
+                    violation_data['scheduled_interview'] = schedule
+                    # Also try to find application if job is linked
+                    if schedule.job:
+                        app = Application.objects.filter(job=schedule.job, user=request.user).first()
+                        if app: violation_data['application'] = app
+                except ScheduledInterview.DoesNotExist:
+                    return Response({"error": "Schedule not found"}, status=404)
+            elif job_id:
+                try:
+                    application = Application.objects.get(job_id=job_id, user=request.user)
+                    violation_data['application'] = application
+                except Application.DoesNotExist:
+                    # If no application, maybe it's a practice interview that didn't use scheduled_id?
+                    # We'll just return 404 for now as job_id implies a formal application.
+                    return Response({"error": "No active application found for this job"}, status=404)
+            
+            ProctoringViolation.objects.create(**violation_data)
             return Response({"message": "Violation logged successfully"}, status=201)
-        except Application.DoesNotExist:
-            return Response({"error": "No active application found for this job"}, status=404)
         except Exception as e:
             return Response({"error": str(e)}, status=500)

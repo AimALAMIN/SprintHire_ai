@@ -17,7 +17,7 @@ export default function CompanyDashboard() {
         const token = session?.access_token;
         if (!token) return;
 
-        const res = await fetch("http://localhost:8000/api/company/jobs/", {
+        const res = await fetch("http://127.0.0.1:8000/api/company/jobs/", {
           headers: {
             "Authorization": `Bearer ${token}`
           }

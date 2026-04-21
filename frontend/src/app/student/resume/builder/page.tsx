@@ -208,7 +208,7 @@ export default function ResumeBuilderPage() {
         };
 
         try {
-            const response = await fetch("http://localhost:8000/api/resume/generate/", {
+            const response = await fetch("http://127.0.0.1:8000/api/resume/generate/", {
                 method: "POST",
                 headers: {
                     "Authorization": `Bearer ${token}`,
@@ -283,7 +283,7 @@ export default function ResumeBuilderPage() {
         }
 
         try {
-            const response = await fetch("http://localhost:8000/api/resume/save-to-profile/", {
+            const response = await fetch("http://127.0.0.1:8000/api/resume/save-to-profile/", {
                 method: "POST",
                 headers: {
                     "Authorization": `Bearer ${token}`,

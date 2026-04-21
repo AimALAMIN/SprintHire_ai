@@ -69,10 +69,29 @@ class ProctoringViolation(models.Model):
         ('face_mismatch', 'Identity Mismatch'),
         ('tab_switch', 'Tab Switching'),
     ]
-    application = models.ForeignKey(Application, on_delete=models.CASCADE, related_name='violations')
+    application = models.ForeignKey(Application, on_delete=models.CASCADE, related_name='violations', null=True, blank=True)
+    scheduled_interview = models.ForeignKey('ScheduledInterview', on_delete=models.CASCADE, related_name='violations', null=True, blank=True)
     violation_type = models.CharField(max_length=50, choices=VIOLATION_TYPES)
     timestamp = models.DateTimeField(auto_now_add=True)
     details = models.TextField(blank=True)
 
     def __str__(self):
-        return f"Violation {self.violation_type} by {self.application.user.username}"
+        user = self.application.user.username if self.application else "Practice Session"
+        return f"Violation {self.violation_type} by {user}"
+
+class ScheduledInterview(models.Model):
+    STATUS_CHOICES = (
+        ('scheduled', 'Scheduled'),
+        ('completed', 'Completed'),
+        ('cancelled', 'Cancelled'),
+    )
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='scheduled_interviews')
+    job = models.ForeignKey(Job, on_delete=models.CASCADE, null=True, blank=True, help_text="Linked job if applicable")
+    custom_jd = models.TextField(blank=True, help_text="Custom job description if generated from analyzer")
+    resume = models.ForeignKey(Resume, on_delete=models.SET_NULL, null=True, blank=True)
+    scheduled_time = models.DateTimeField()
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='scheduled')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"Scheduled Interview for {self.user.username} at {self.scheduled_time}"

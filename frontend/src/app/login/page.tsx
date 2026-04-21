@@ -28,7 +28,7 @@ export default function LoginPage() {
 
   const syncProfileAndRedirect = async (token: string, selectedRole: string) => {
     try {
-      const res = await fetch("http://localhost:8000/api/auth/profile/", {
+      const res = await fetch("http://127.0.0.1:8000/api/auth/profile/", {
         headers: { "Authorization": `Bearer ${token}` }
       });
       if (res.ok) {
@@ -36,7 +36,7 @@ export default function LoginPage() {
         
         // Always try to UPDATE their role based on what they just selected, 
         // to ensure it matches their intent on this login attempt.
-        const updateRes = await fetch("http://localhost:8000/api/auth/profile/", {
+        const updateRes = await fetch("http://127.0.0.1:8000/api/auth/profile/", {
           method: "PUT",
           headers: {
             "Authorization": `Bearer ${token}`,

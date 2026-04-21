@@ -45,7 +45,7 @@ export default function NewJobPage() {
         is_active: true
       };
 
-      const res = await fetch("http://localhost:8000/api/company/jobs/", {
+      const res = await fetch("http://127.0.0.1:8000/api/company/jobs/", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

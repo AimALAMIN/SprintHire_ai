@@ -32,3 +32,21 @@ class ResumeSerializer(serializers.ModelSerializer):
         model = Resume
         fields = ['id', 'name', 'content_text', 'content_json', 'created_at']
         read_only_fields = ['created_at']
+
+from .models import ScheduledInterview
+
+class ScheduledInterviewSerializer(serializers.ModelSerializer):
+    job_title = serializers.SerializerMethodField()
+    company_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ScheduledInterview
+        fields = ['id', 'user', 'job', 'job_title', 'company_name', 'custom_jd', 'resume', 'scheduled_time', 'status', 'created_at']
+        read_only_fields = ['user', 'created_at']
+
+    def get_job_title(self, obj):
+        return obj.job.title if obj.job else "Practice Interview"
+
+    def get_company_name(self, obj):
+        return obj.job.company.name if obj.job and obj.job.company else "SprintHire AI"
+

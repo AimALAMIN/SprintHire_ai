@@ -31,7 +31,7 @@ else:
     Resume: {text}
     '''
     try:
-        model = genai.GenerativeModel('gemini-2.5-flash')
+        model = genai.GenerativeModel('gemini-3.1-flash-lite-preview')
         response = model.generate_content(prompt)
         resp_text = response.text.strip()
         if resp_text.startswith('```json'): resp_text = resp_text[7:]

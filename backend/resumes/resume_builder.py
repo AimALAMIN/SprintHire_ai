@@ -97,7 +97,7 @@ User Data (JSON):
 """
 
         try:
-            model = genai.GenerativeModel('gemini-2.5-flash')
+            model = genai.GenerativeModel('gemini-3.1-flash-lite-preview')
             response = model.generate_content(prompt)
 
             # Clean up response — strip any markdown fencing
