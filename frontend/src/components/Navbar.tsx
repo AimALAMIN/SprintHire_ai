@@ -29,7 +29,10 @@ export default function Navbar() {
         router.push("/login");
     };
 
-    const isActive = (path: string) => pathname === path;
+    const isActive = (path: string) => {
+        if (path === "/") return pathname === "/";
+        return pathname.startsWith(path);
+    };
 
     return (
         <nav className="sticky top-0 z-50 w-full bg-white/80 backdrop-blur-md border-b border-slate-200 shadow-sm">
@@ -49,86 +52,91 @@ export default function Navbar() {
 
                         <div className="hidden md:flex items-center space-x-1">
                             <Link
-                                href="/resume/builder"
-                                className={`px-3 py-2 rounded-lg text-sm font-semibold flex items-center gap-2 transition-colors ${isActive("/resume/builder")
+                                href="/student/profile"
+                                className={`px-4 py-2 rounded-xl text-sm font-semibold flex items-center gap-3 transition-colors ${isActive("/student/profile")
                                     ? "bg-blue-50 text-blue-700"
                                     : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
                                     }`}
                             >
-                                <LayoutDashboard className="w-4 h-4" />
+                                <UserCircle className="w-5 h-5" />
+                                Profile
+                            </Link>
+                            <Link
+                                href="/student/resume/builder"
+                                className={`px-4 py-2 rounded-xl text-sm font-semibold flex items-center gap-3 transition-colors ${isActive("/student/resume")
+                                    ? "bg-blue-50 text-blue-700"
+                                    : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                                    }`}
+                            >
+                                <LayoutDashboard className="w-5 h-5" />
                                 Resume Portal
                             </Link>
                             <Link
-                                href="/interview"
-                                className={`px-3 py-2 rounded-lg text-sm font-semibold flex items-center gap-2 transition-colors ${isActive("/interview")
+                                href="/student/interview"
+                                className={`px-4 py-2 rounded-xl text-sm font-semibold flex items-center gap-3 transition-colors ${isActive("/student/interview")
                                     ? "bg-blue-50 text-blue-700"
                                     : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
                                     }`}
                             >
-                                <Mic className="w-4 h-4" />
+                                <Mic className="w-5 h-5" />
                                 Interview Portal
                             </Link>
                             <Link
-                                href="/jobs"
-                                className={`px-3 py-2 rounded-lg text-sm font-semibold flex items-center gap-2 transition-colors ${isActive("/jobs")
+                                href="/student/jobs"
+                                className={`px-4 py-2 rounded-xl text-sm font-semibold flex items-center gap-3 transition-colors ${isActive("/student/jobs")
                                     ? "bg-blue-50 text-blue-700"
                                     : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
                                     }`}
                             >
-                                <Briefcase className="w-4 h-4" />
+                                <Briefcase className="w-5 h-5" />
                                 Jobs
                             </Link>
                             <Link
                                 href="/internships"
-                                className={`px-3 py-2 rounded-lg text-sm font-semibold flex items-center gap-2 transition-colors ${isActive("/internships")
+                                className={`px-4 py-2 rounded-xl text-sm font-semibold flex items-center gap-3 transition-colors ${isActive("/internships")
                                     ? "bg-blue-50 text-blue-700"
                                     : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
                                     }`}
                             >
-                                <GraduationCap className="w-4 h-4" />
+                                <GraduationCap className="w-5 h-5" />
                                 Internships
                             </Link>
                         </div>
                     </div>
 
-                    {userEmail ? (
-                        <div className="flex items-center gap-4 relative">
-                            <button
-                                onClick={() => setProfileDropdownOpen(!profileDropdownOpen)}
-                                className="flex items-center gap-3 px-3 py-2 bg-white border border-slate-200 rounded-xl shadow-sm hover:shadow-md transition-all focus:outline-none focus:ring-2 focus:ring-blue-500"
-                            >
-                                <div className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center border border-slate-200">
-                                    <UserCircle className="w-5 h-5 text-slate-500" />
-                                </div>
-                                <div className="hidden sm:block text-left">
-                                    <p className="text-sm font-semibold text-slate-700 leading-tight">My Profile</p>
-                                </div>
-                                <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform ${profileDropdownOpen ? 'rotate-180' : ''}`} />
-                            </button>
-
-                            {profileDropdownOpen && (
-                                <div className="absolute right-0 top-full mt-2 w-56 bg-white border border-slate-200 rounded-2xl shadow-xl overflow-hidden animate-in fade-in slide-in-from-top-2 origin-top-right">
-                                    <div className="p-4 border-b border-slate-100 bg-slate-50/50">
-                                        <p className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Signed in as</p>
-                                        <p className="text-sm font-semibold text-slate-900 truncate" title={userEmail || ""}>{userEmail}</p>
-                                    </div>
-                                    <div className="p-2">
-                                        <button
-                                            onClick={handleSignOut}
-                                            className="w-full flex items-center gap-3 px-3 py-2.5 text-sm font-semibold text-red-600 hover:bg-red-50 rounded-xl transition-colors text-left"
-                                        >
-                                            <LogOut className="w-4 h-4" />
-                                            Sign Out
-                                        </button>
-                                    </div>
-                                </div>
-                            )}
-                        </div>
-                    ) : (
-                        <div className="flex items-center gap-4">
-                            {/* Empty as requested for unauthenticated state */}
-                        </div>
-                    )}
+                    <div className="flex items-center gap-3">
+                        {userEmail ? (
+                            <>
+                                <button
+                                    onClick={handleSignOut}
+                                    className="px-5 py-2.5 text-sm font-bold text-red-600 hover:bg-red-50 rounded-xl transition-colors"
+                                >
+                                    Sign Out
+                                </button>
+                                <Link
+                                    href="/student/profile"
+                                    className="px-6 py-2.5 bg-blue-600 text-white rounded-xl text-sm font-bold hover:bg-blue-700 transition-all shadow-sm hover:shadow-md active:scale-95"
+                                >
+                                    My Dashboard
+                                </Link>
+                            </>
+                        ) : (
+                            <>
+                                <Link
+                                    href="/login"
+                                    className="px-5 py-2.5 text-sm font-bold text-slate-700 hover:text-blue-600 transition-colors"
+                                >
+                                    Log In
+                                </Link>
+                                <Link
+                                    href="/login"
+                                    className="px-6 py-2.5 bg-blue-600 text-white rounded-xl text-sm font-bold hover:bg-blue-700 transition-all shadow-sm hover:shadow-md active:scale-95"
+                                >
+                                    Sign Up
+                                </Link>
+                            </>
+                        )}
+                    </div>
                 </div>
             </div>
         </nav>

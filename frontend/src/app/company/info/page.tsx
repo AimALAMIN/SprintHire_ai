@@ -20,7 +20,7 @@ export default function CompanyInfoPage() {
                 const { data: { session } } = await supabase.auth.getSession();
                 if (!session) return;
                 
-                const res = await fetch("http://localhost:8000/api/company/profile/", {
+                const res = await fetch("http://127.0.0.1:8000/api/company/profile/", {
                     headers: { "Authorization": `Bearer ${session.access_token}` }
                 });
                 if (res.ok) {
@@ -51,7 +51,7 @@ export default function CompanyInfoPage() {
             const { data: { session } } = await supabase.auth.getSession();
             if (!session) return;
 
-            const res = await fetch("http://localhost:8000/api/company/profile/", {
+            const res = await fetch("http://127.0.0.1:8000/api/company/profile/", {
                 method: "PUT",
                 headers: {
                     "Content-Type": "application/json",

@@ -2,7 +2,8 @@
 
 import { useState, useEffect } from "react";
 import { supabase } from "@/lib/supabase";
-import { Upload, FileText, Briefcase, Zap, CheckCircle2, ChevronRight, AlertCircle, Save, BookOpen, Youtube, GraduationCap, PlayCircle } from "lucide-react";
+import { Upload, FileText, Briefcase, Zap, CheckCircle2, ChevronRight, AlertCircle, Save, BookOpen, Youtube, GraduationCap, PlayCircle, RotateCcw } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
 import SidebarLayout from "@/components/SidebarLayout";
 
 export default function ResumeAnalyzerPage() {
@@ -12,12 +13,53 @@ export default function ResumeAnalyzerPage() {
     const [result, setResult] = useState<any>(null);
     const [error, setError] = useState<string | null>(null);
     const [isDragging, setIsDragging] = useState(false);
+    const router = useRouter();
     const [savedResumes, setSavedResumes] = useState<any[]>([]);
     const [selectedResumeId, setSelectedResumeId] = useState<string | null>(null);
     const [useSaved, setUseSaved] = useState(false);
     const [toast, setToast] = useState<{ message: string; type: "success" | "error" } | null>(null);
     const [courses, setCourses] = useState<any[]>([]);
     const [loadingCourses, setLoadingCourses] = useState(false);
+
+    // Persistence Logic
+    useEffect(() => {
+        const savedJd = sessionStorage.getItem("analyzer_jd");
+        const savedResult = sessionStorage.getItem("analyzer_result");
+        const savedResumeId = sessionStorage.getItem("analyzer_resume_id");
+        const savedUseSaved = sessionStorage.getItem("analyzer_use_saved");
+
+        if (savedJd) setJd(savedJd);
+        if (savedResult) setResult(JSON.parse(savedResult));
+        if (savedResumeId) setSelectedResumeId(savedResumeId);
+        if (savedUseSaved === "true") setUseSaved(true);
+    }, []);
+
+    useEffect(() => {
+        if (jd) sessionStorage.setItem("analyzer_jd", jd);
+        else sessionStorage.removeItem("analyzer_jd");
+
+        if (result) sessionStorage.setItem("analyzer_result", JSON.stringify(result));
+        else sessionStorage.removeItem("analyzer_result");
+
+        if (selectedResumeId) sessionStorage.setItem("analyzer_resume_id", selectedResumeId);
+        else sessionStorage.removeItem("analyzer_resume_id");
+
+        sessionStorage.setItem("analyzer_use_saved", String(useSaved));
+    }, [jd, result, selectedResumeId, useSaved]);
+
+    const handleReset = () => {
+        setFile(null);
+        setJd("");
+        setResult(null);
+        setSelectedResumeId(null);
+        setError(null);
+        setUseSaved(false);
+        sessionStorage.removeItem("analyzer_jd");
+        sessionStorage.removeItem("analyzer_result");
+        sessionStorage.removeItem("analyzer_resume_id");
+        sessionStorage.removeItem("analyzer_use_saved");
+        showToast("Analysis reset successfully");
+    };
 
     const showToast = (message: string, type: "success" | "error" = "success") => {
         setToast({ message, type });
@@ -54,7 +96,7 @@ export default function ResumeAnalyzerPage() {
             const { data: { session } } = await supabase.auth.getSession();
             if (!session) return;
             try {
-                const response = await fetch("http://localhost:8000/api/resume/save-to-profile/", {
+                const response = await fetch("http://127.0.0.1:8000/api/resume/save-to-profile/", {
                     headers: { "Authorization": `Bearer ${session.access_token}` }
                 });
                 if (response.ok) setSavedResumes(await response.json());
@@ -93,7 +135,7 @@ export default function ResumeAnalyzerPage() {
             }
             formData.append("jd", jd);
 
-            const response = await fetch("http://localhost:8000/api/resume/upload/", {
+            const response = await fetch("http://127.0.0.1:8000/api/resume/upload/", {
                 method: "POST",
                 headers: {
                     "Authorization": `Bearer ${token}`
@@ -136,7 +178,7 @@ export default function ResumeAnalyzerPage() {
         }
 
         try {
-            const response = await fetch("http://localhost:8000/api/resume/save-to-profile/", {
+            const response = await fetch("http://127.0.0.1:8000/api/resume/save-to-profile/", {
                 method: "POST",
                 headers: {
                     "Authorization": `Bearer ${session.access_token}`
@@ -209,6 +251,14 @@ export default function ResumeAnalyzerPage() {
                                 <p className="text-slate-500 text-sm font-medium mt-1">Upload your resume & job description to get AI-powered gap analysis</p>
                             </div>
                         </div>
+
+                        <button 
+                            onClick={handleReset}
+                            className="flex items-center gap-2 px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold rounded-xl transition-colors text-sm"
+                        >
+                            <RotateCcw className="w-4 h-4" />
+                            Reset Analysis
+                        </button>
                     </div>
 
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
@@ -457,7 +507,17 @@ export default function ResumeAnalyzerPage() {
                                             <Save className="w-4 h-4" />
                                             {selectedResumeId ? "ALREADY IN PROFILE" : "SAVE TO MY PROFILE"}
                                         </button>
-                                        <button className="w-full py-4 bg-slate-900 hover:bg-slate-800 text-white rounded-xl font-bold transition-colors text-sm tracking-wide shadow-md">
+                                        <button 
+                                            onClick={() => {
+                                                if (typeof window !== 'undefined') {
+                                                    sessionStorage.setItem('analyzer_jd', jd);
+                                                    if (selectedResumeId) {
+                                                        sessionStorage.setItem('analyzer_resume_id', selectedResumeId);
+                                                    }
+                                                }
+                                                router.push('/student/interview/schedule');
+                                            }}
+                                            className="w-full py-4 bg-slate-900 hover:bg-slate-800 text-white rounded-xl font-bold transition-colors text-sm tracking-wide shadow-md">
                                             PROCEED TO ADAPTIVE INTERVIEW
                                         </button>
                                         <p className="text-xs text-center text-slate-500 font-medium mt-3">This will start your customized AI interview.</p>

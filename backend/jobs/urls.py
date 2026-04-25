@@ -13,7 +13,9 @@ from .views import (
     ApplyJobView,
     LogProctoringViolationView,
     RoomScanView,
-    CodingChallengeView
+    CodingChallengeView,
+    ScheduledInterviewListCreateView,
+    ScheduledInterviewDetailView
 )
 from .recommendations import CourseRecommendationView
 from .learning_views import LearningRoadmapView, SkillProgressView
@@ -21,12 +23,10 @@ from .graph_views import SkillGraphView
 from .verification_views import SkillQuizView, VerifyMasteryView
 
 urlpatterns = [
-    # Company Portal AI Endpoints
     path('company/profile/', CompanyProfileView.as_view(), name='company-profile'),
     path('company/jobs/', CompanyJobListView.as_view(), name='company-jobs'),
     path('company/jobs/<int:pk>/', CompanyJobDetailView.as_view(), name='company-job-detail'),
     path('company/jobs/<int:pk>/applicants/', CompanyJobApplicantsView.as_view(), name='company-job-applicants'),
-    
     # Student Application AI Endpoints
     path('jobs/public/', PublicJobListView.as_view(), name='public-jobs'),
     path('jobs/extract-skills/', ExtractSkillsView.as_view(), name='extract-skills'),
@@ -40,6 +40,10 @@ urlpatterns = [
     path('jobs/coding-challenge/', CodingChallengeView.as_view(), name='coding-challenge'),
     path('jobs/courses/recommend/', CourseRecommendationView.as_view(), name='course-recommend'),
     
+    # Scheduled Interviews
+    path('jobs/scheduled/', ScheduledInterviewListCreateView.as_view(), name='scheduled-interviews'),
+    path('jobs/scheduled/<int:pk>/', ScheduledInterviewDetailView.as_view(), name='scheduled-interview-detail'),
+
     # Skills and Learning Paths
     path('learning/roadmaps/', LearningRoadmapView.as_view(), name='learning-roadmaps'),
     path('learning/progress/', SkillProgressView.as_view(), name='skill-progress'),

@@ -2,8 +2,13 @@ import os
 import django
 import random
 import re
+import sys
 
 # Set up Django environment
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+if BASE_DIR not in sys.path:
+    sys.path.append(BASE_DIR)
+
 os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'core.settings')
 django.setup()
 
@@ -57,7 +62,8 @@ def generate_bulk_jobs(count=1000):
         "Python", "JavaScript", "TypeScript", "React", "Node.js", "Java", "C++", "C#", 
         "Go", "Rust", "Swift", "Kotlin", "Ruby", "PHP", "SQL", "NoSQL", "PostgreSQL", 
         "MongoDB", "Redis", "Docker", "Kubernetes", "AWS", "Azure", "GCP", "Terraform",
-        "HTML", "CSS", "Tailwind", "Git", "Jest", "PyTorch", "TensorFlow", "GraphQL"
+        "HTML", "CSS", "Tailwind", "Git", "Jest", "PyTorch", "TensorFlow", "GraphQL",
+        "Web Development", "Backend Development", "Frontend Development", "Problem Solving"
     ]
 
     descriptions = [
@@ -70,14 +76,16 @@ def generate_bulk_jobs(count=1000):
 
     # Pre-create company profiles to speed up
     companies = []
+    print(f"Initializing {len(companies_data)} companies...")
     for name, desc, web in companies_data:
         username = re.sub(r'[^a-zA-Z0-9]', '_', name.lower())[:30]
-        user, _ = User.objects.get_or_create(username=username, defaults={'email': f"{username}@example.com"})
-        if _:
+        user, created = User.objects.get_or_create(username=username, defaults={'email': f"{username}@example.com"})
+        if created:
             user.set_password('password123')
             user.save()
         profile, _ = CompanyProfile.objects.get_or_create(user=user, defaults={'name': name, 'description': desc, 'website': web})
         companies.append(profile)
+    print("Companies initialized.")
 
     # Bulk create jobs
     jobs_to_create = []

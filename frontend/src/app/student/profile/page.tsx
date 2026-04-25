@@ -34,7 +34,7 @@ export default function ProfilePage() {
             if (!session) return;
 
             try {
-                const response = await fetch("http://localhost:8000/api/auth/profile/", {
+                const response = await fetch("http://127.0.0.1:8000/api/auth/profile/", {
                     method: "GET",
                     headers: {
                         "Authorization": `Bearer ${session.access_token}`
@@ -66,7 +66,7 @@ export default function ProfilePage() {
             if (!session) return;
 
             try {
-                const response = await fetch("http://localhost:8000/api/resume/save-to-profile/", {
+                const response = await fetch("http://127.0.0.1:8000/api/resume/save-to-profile/", {
                     headers: { "Authorization": `Bearer ${session.access_token}` }
                 });
                 if (response.ok) {
@@ -108,7 +108,7 @@ export default function ProfilePage() {
                 }
             });
 
-            const response = await fetch("http://localhost:8000/api/auth/profile/", {
+            const response = await fetch("http://127.0.0.1:8000/api/auth/profile/", {
                 method: "POST",
                 headers: {
                     "Authorization": `Bearer ${session.access_token}`
@@ -148,7 +148,7 @@ export default function ProfilePage() {
         formData.append("resume", file);
 
         try {
-            const response = await fetch("http://localhost:8000/api/resume/save-to-profile/", {
+            const response = await fetch("http://127.0.0.1:8000/api/resume/save-to-profile/", {
                 method: "POST",
                 headers: {
                     "Authorization": `Bearer ${session.access_token}`
@@ -159,7 +159,7 @@ export default function ProfilePage() {
             if (!response.ok) throw new Error("Upload failed");
             
             // Refresh list
-            const res = await fetch("http://localhost:8000/api/resume/save-to-profile/", {
+            const res = await fetch("http://127.0.0.1:8000/api/resume/save-to-profile/", {
                 headers: { "Authorization": `Bearer ${session.access_token}` }
             });
             if (res.ok) setResumes(await res.json());
@@ -301,7 +301,7 @@ export default function ProfilePage() {
                             <div className="w-32 h-32 rounded-2xl bg-slate-100 border-2 border-dashed border-slate-300 flex items-center justify-center overflow-hidden shrink-0 relative group">
                                 {formData.profile_photo ? (
                                     <img 
-                                        src={typeof formData.profile_photo === 'string' ? (formData.profile_photo.startsWith('http') ? formData.profile_photo : `http://localhost:8000${formData.profile_photo}`) : URL.createObjectURL(formData.profile_photo)} 
+                                        src={typeof formData.profile_photo === 'string' ? (formData.profile_photo.startsWith('http') ? formData.profile_photo : `http://127.0.0.1:8000${formData.profile_photo}`) : URL.createObjectURL(formData.profile_photo)} 
                                         alt="Profile" 
                                         className="w-full h-full object-cover"
                                     />
@@ -449,7 +449,7 @@ export default function ProfilePage() {
                                                 onClick={async () => {
                                                     const { data: { session } } = await supabase.auth.getSession();
                                                     if (!session) return alert("Session expired");
-                                                    window.open(`http://localhost:8000/api/resume/view/${resume.id}/?token=${session.access_token}`, '_blank');
+                                                    window.open(`http://127.0.0.1:8000/api/resume/view/${resume.id}/?token=${session.access_token}`, '_blank');
                                                 }}
                                                 className="text-xs font-bold text-blue-600 hover:text-blue-700 underline"
                                             >

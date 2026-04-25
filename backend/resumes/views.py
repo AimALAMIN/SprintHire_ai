@@ -74,7 +74,7 @@ class UploadResumeJDView(APIView):
         """
 
         try:
-            model = genai.GenerativeModel('gemini-2.5-flash')
+            model = genai.GenerativeModel('gemini-3.1-flash-lite-preview')
             response = model.generate_content(prompt)
             
             response_text = response.text.strip()
@@ -224,7 +224,7 @@ class ResumeDownloadView(View):
                 Data: {json.dumps(resume.content_json)}
                 """
                 
-                model = genai.GenerativeModel('gemini-2.5-flash')
+                model = genai.GenerativeModel('gemini-3.1-flash-lite-preview')
                 gen_response = model.generate_content(prompt)
                 latex_code = gen_response.text.strip()
                 if latex_code.startswith("```"): latex_code = latex_code.strip("`").replace("latex", "").strip()
@@ -255,7 +255,7 @@ class ResumeDownloadView(View):
                 {resume.content_text[:4000]}
                 """
                 
-                model = genai.GenerativeModel('gemini-2.5-flash')
+                model = genai.GenerativeModel('gemini-3.1-flash-lite-preview')
                 gen_response = model.generate_content(prompt)
                 latex_code = gen_response.text.strip()
                 if latex_code.startswith("```"): latex_code = latex_code.strip("`").replace("latex", "").strip()

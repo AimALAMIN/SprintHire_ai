@@ -2,7 +2,7 @@
 
 import SidebarLayout from "@/components/SidebarLayout";
 import { useEffect, useState, useRef } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Mic, Navigation, Star, FileText, CheckCircle2, Play, Square, Loader2, ArrowRight, Briefcase, Activity } from "lucide-react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
@@ -11,6 +11,8 @@ import * as faceapi from "face-api.js";
 export default function InterviewEnvironment() {
   const params = useParams();
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const isScheduled = searchParams.get("type") === "scheduled";
   const jobId = params.jobId;
   const [job, setJob] = useState<any>(null);
   
@@ -141,15 +143,32 @@ export default function InterviewEnvironment() {
         const token = session?.access_token;
         
         // 1. Load Job
-        const res = await fetch("http://localhost:8000/api/jobs/public/", {
-          headers: { "Authorization": `Bearer ${token}` }
-        });
-        if (res.ok) {
-          const jobs = await res.json();
-          const j = jobs.find((x: any) => String(x.id) === String(jobId));
-          setJob(j);
+        if (isScheduled) {
+          const res = await fetch(`http://127.0.0.1:8000/api/jobs/scheduled/${jobId}/`, {
+            headers: { "Authorization": `Bearer ${token}` }
+          });
+          if (res.ok) {
+            const data = await res.json();
+            setJob({
+               title: data.job_title || "Practice Interview",
+               description: data.custom_jd || (data.job && data.job.description) || "",
+               company: { name: data.company_name || "SprintHire AI" },
+               required_skills: data.job ? data.job.required_skills : []
+            });
+          } else {
+            setError("Failed to load scheduled interview details.");
+          }
         } else {
-          setError("Failed to load job details.");
+          const res = await fetch("http://127.0.0.1:8000/api/jobs/public/", {
+            headers: { "Authorization": `Bearer ${token}` }
+          });
+          if (res.ok) {
+            const jobs = await res.json();
+            const j = jobs.find((x: any) => String(x.id) === String(jobId));
+            setJob(j);
+          } else {
+            setError("Failed to load job details.");
+          }
         }
 
         // 2. Load Profile (for photo and name)
@@ -227,14 +246,15 @@ export default function InterviewEnvironment() {
   const logViolation = async (type: string, details: string) => {
     try {
       const { data: { session } } = await supabase.auth.getSession();
-      await fetch("http://localhost:8000/api/jobs/log-violation/", {
+      await fetch("http://127.0.0.1:8000/api/jobs/log-violation/", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           "Authorization": `Bearer ${session?.access_token}`
         },
         body: JSON.stringify({
-          job_id: jobId,
+          job_id: isScheduled ? null : jobId,
+          scheduled_id: isScheduled ? jobId : null,
           violation_type: type,
           details: details
         })
@@ -477,13 +497,17 @@ export default function InterviewEnvironment() {
       
       setLoadingQuestion(true);
       try {
-          const qRes = await fetch("http://localhost:8000/api/jobs/generate-next-question/", {
+          const qRes = await fetch("http://127.0.0.1:8000/api/jobs/generate-next-question/", {
               method: "POST",
               headers: { 
                   "Authorization": `Bearer ${token}`,
                   "Content-Type": "application/json"
               },
-              body: JSON.stringify({ job_id: jobId, transcript: "" })
+              body: JSON.stringify({ 
+                  job_id: isScheduled ? null : jobId, 
+                  scheduled_id: isScheduled ? jobId : null,
+                  transcript: "" 
+              })
           });
           
           if (qRes.ok) {
@@ -521,13 +545,17 @@ export default function InterviewEnvironment() {
           const token = session?.access_token;
           
           // Use whole transcript to determine next follow-up
-          const res = await fetch("http://localhost:8000/api/jobs/generate-next-question/", {
+          const res = await fetch("http://127.0.0.1:8000/api/jobs/generate-next-question/", {
             method: "POST",
             headers: { 
                 "Authorization": `Bearer ${token}`,
                 "Content-Type": "application/json"
             },
-            body: JSON.stringify({ job_id: jobId, transcript: transcript })
+            body: JSON.stringify({ 
+                job_id: isScheduled ? null : jobId, 
+                scheduled_id: isScheduled ? jobId : null,
+                transcript: transcript 
+            })
           });
 
           if (res.ok) {
@@ -645,6 +673,71 @@ export default function InterviewEnvironment() {
 
   const applyToJob = async () => {
     // Deprecated in favor of Combined Evaluation in the Coding Round
+  };
+      const token = session?.access_token;
+      const res = await fetch("http://127.0.0.1:8000/api/jobs/evaluate-interview/", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          job_id: isScheduled ? null : jobId,
+          scheduled_id: isScheduled ? jobId : null,
+          transcript: transcript
+        })
+      });
+
+      if (res.ok) {
+        const data = await res.json();
+        setEvaluation(data);
+      } else {
+        const d = await res.json();
+        setError(d.error || "Evaluation failed");
+      }
+    } catch (err) {
+      setError("Network error");
+      console.error(err);
+    } finally {
+      setEvaluating(false);
+    }
+  };
+
+  const applyToJob = async () => {
+    if (!evaluation) return;
+    setApplying(true);
+    setError("");
+
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const token = session?.access_token;
+      const res = await fetch("http://127.0.0.1:8000/api/jobs/apply/", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          job: jobId,
+          resume_match_score: 95, // Hardcoded for demo, normally passed from matching step
+          interview_score: evaluation.interview_score,
+          interview_feedback: JSON.stringify(evaluation),
+          resume_skills: [] // Standard payload
+        })
+      });
+
+      if (res.ok) {
+        router.push("/student/jobs?applied=true");
+      } else {
+        const data = await res.json();
+        setError(data[0] || "Failed to apply");
+      }
+    } catch (err: any) {
+      setError(err.message || "Network Error");
+    } finally {
+      setApplying(false);
+    }
+
   };
 
   if (step === 'loading') {
