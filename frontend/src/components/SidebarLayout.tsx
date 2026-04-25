@@ -18,7 +18,8 @@ import {
     ChevronRight,
     User,
     FileEdit,
-    ScanSearch
+    ScanSearch,
+    BarChart
 } from "lucide-react";
 
 export default function SidebarLayout({ children }: { children: React.ReactNode }) {
@@ -130,6 +131,16 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
             >
                 <Briefcase className="w-5 h-5" />
                 Jobs
+            </Link>
+            <Link
+                href="/student/learning"
+                className={`px-4 py-3 rounded-xl text-sm font-semibold flex items-center gap-3 transition-colors ${isActive("/student/learning")
+                    ? "bg-blue-50 text-blue-700"
+                    : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                    }`}
+            >
+                <BarChart className="w-5 h-5" />
+                Learning & Progress
             </Link>
             <Link
                 href="/internships"

@@ -31,6 +31,9 @@ class Application(models.Model):
     resume_match_score = models.IntegerField(null=True, blank=True)
     interview_score = models.IntegerField(null=True, blank=True)
     interview_feedback = models.JSONField(default=dict, blank=True)
+    coding_score = models.IntegerField(null=True, blank=True)
+    transcript = models.TextField(blank=True, null=True)
+    candidate_code = models.TextField(blank=True, null=True)
     status = models.CharField(max_length=50, default='Applied')
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -76,3 +79,59 @@ class ProctoringViolation(models.Model):
 
     def __str__(self):
         return f"Violation {self.violation_type} by {self.application.user.username}"
+
+class RoomScan(models.Model):
+    application = models.ForeignKey(Application, on_delete=models.CASCADE, related_name='room_scans', null=True, blank=True)
+    job = models.ForeignKey(Job, on_delete=models.CASCADE, null=True, blank=True)
+    user = models.ForeignKey(User, on_delete=models.CASCADE)
+    video = models.FileField(upload_to='room_scans/')
+    rotation_angle = models.FloatField(default=0)
+    is_verified = models.BooleanField(default=False)
+    timestamp = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"RoomScan {self.id} for {self.user.username}"
+
+class CodingChallenge(models.Model):
+    DIFFICULTY_LEVELS = [
+        ('easy', 'Easy'),
+        ('medium', 'Medium'),
+        ('hard', 'Hard'),
+    ]
+    job = models.ForeignKey(Job, on_delete=models.CASCADE, related_name='coding_challenges', null=True, blank=True)
+    title = models.CharField(max_length=200)
+    description = models.TextField()
+    difficulty = models.CharField(max_length=10, choices=DIFFICULTY_LEVELS, default='medium')
+    examples = models.JSONField(default=list)  # [{input: "", expected_output: "", explanation: ""}]
+    constraints = models.JSONField(default=list) # ["constraint 1", "constraint 2"]
+    hidden_test_cases = models.JSONField(default=list) # [{input: "", expected_output: ""}]
+    starter_code = models.TextField(blank=True)
+
+    def __str__(self):
+        return f"Challenge: {self.title}"
+
+class LearningRoadmap(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='roadmaps')
+    title = models.CharField(max_length=255)
+    target_role = models.CharField(max_length=255)
+    skills_covered = models.JSONField(default=list)
+    nodes = models.JSONField(default=list) # [{ id, title, description, skills, courses: [{title, link, platform}], status: "pending" | "in_progress" | "completed" }]
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"{self.title} Roadmap for {self.user.username}"
+
+class SkillProgress(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='skill_progress')
+    skill_name = models.CharField(max_length=255)
+    mastery_level = models.IntegerField(default=0) # 0 to 100
+    learning_hours = models.IntegerField(default=0)
+    last_practiced = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        unique_together = ('user', 'skill_name')
+
+    def __str__(self):
+        return f"{self.skill_name} ({self.mastery_level}%) - {self.user.username}"
+

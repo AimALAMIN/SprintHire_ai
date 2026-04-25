@@ -33,7 +33,9 @@ export default function InterviewEnvironment() {
   const [roomScanCompleted, setRoomScanCompleted] = useState(false);
   const [scanCountdown, setScanCountdown] = useState(15);
   const [motionScore, setMotionScore] = useState(0);
+  const [pixelMotionScore, setPixelMotionScore] = useState(0);
   const [isRotating, setIsRotating] = useState(false);
+  const [permissionGranted, setPermissionGranted] = useState(false);
   const [candidateName, setCandidateName] = useState("Candidate");
   const [profilePhoto, setProfilePhoto] = useState<string | null>(null);
   const [referenceDescriptor, setReferenceDescriptor] = useState<Float32Array | null>(null);
@@ -41,6 +43,7 @@ export default function InterviewEnvironment() {
   const [isModelLoading, setIsModelLoading] = useState(false);
   const [proctoringStarted, setProctoringStarted] = useState(false);
   const [faceCheckStatus, setFaceCheckStatus] = useState<'verifying' | 'matched' | 'mismatch' | 'none' | 'multiple'>('verifying');
+  const [noFaceCounter, setNoFaceCounter] = useState(0);
   
   const audioContextRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
@@ -49,6 +52,7 @@ export default function InterviewEnvironment() {
   const recognitionRef = useRef<any>(null);
   const prevTranscriptRef = useRef<string>("");
   const videoRef = useRef<HTMLVideoElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
   const proctoringIntervalRef = useRef<any>(null);
 
   // Initialize Webcam (when UI is ready or in instructions step)
@@ -240,10 +244,12 @@ export default function InterviewEnvironment() {
     }
   };
 
-  // Main Proctoring Loop
+  // Main Proctoring Loop (Face Detection with Buffer logic)
   useEffect(() => {
     if (step === 'interview' && !proctoringStarted && videoRef.current && referenceDescriptor && modelsLoaded) {
        setProctoringStarted(true);
+       
+       let currentNoFaceCount = 0;
        
        proctoringIntervalRef.current = setInterval(async () => {
           const video = videoRef.current;
@@ -258,21 +264,37 @@ export default function InterviewEnvironment() {
               .withFaceDescriptors();
 
             if (detections.length === 0) {
+                currentNoFaceCount++;
+                setNoFaceCounter(currentNoFaceCount);
                 setFaceCheckStatus('none');
-                handleNewWarning('no_face', 'No face detected in camera feed');
-            } else if (detections.length > 1) {
-                setFaceCheckStatus('multiple');
-                handleNewWarning('multiple_faces', `${detections.length} faces detected in camera feed`);
-            } else {
-                // 1 face detected, check identity
-                const faceMatcher = new faceapi.FaceMatcher(referenceDescriptor, 0.6);
-                const bestMatch = faceMatcher.findBestMatch(detections[0].descriptor);
                 
-                if (bestMatch.label === 'unknown') {
-                    setFaceCheckStatus('mismatch');
-                    handleNewWarning('face_mismatch', 'Detected face does not match profile photo');
+                // Add grace period: 4 consecutive missed frames (approx 12 seconds with 3s intervals) before striking
+                if (currentNoFaceCount >= 4) {
+                    handleNewWarning('no_face', 'No face detected in camera feed for extended period');
+                    currentNoFaceCount = 0; // Reset after issuing warning to avoid spamming strikes
+                    setNoFaceCounter(0);
+                }
+            } else {
+                // If face returns, carefully reset the counter
+                if (currentNoFaceCount > 0) {
+                    currentNoFaceCount = 0;
+                    setNoFaceCounter(0);
+                }
+
+                if (detections.length > 1) {
+                    setFaceCheckStatus('multiple');
+                    handleNewWarning('multiple_faces', `${detections.length} faces detected in camera feed`);
                 } else {
-                    setFaceCheckStatus('matched');
+                    // 1 face detected, check identity
+                    const faceMatcher = new faceapi.FaceMatcher(referenceDescriptor, 0.6);
+                    const bestMatch = faceMatcher.findBestMatch(detections[0].descriptor);
+                    
+                    if (bestMatch.label === 'unknown') {
+                        setFaceCheckStatus('mismatch');
+                        handleNewWarning('face_mismatch', 'Detected face does not match profile photo');
+                    } else {
+                        setFaceCheckStatus('matched');
+                    }
                 }
             }
           } catch (err) {
@@ -298,60 +320,151 @@ export default function InterviewEnvironment() {
       });
   };
 
-  // Room Scan & Motion Detection Logic
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const prevFrameRef = useRef<Uint8ClampedArray | null>(null);
+  // Room Scan & Motion Detection Logic (MediaRecorder)
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+  const initialRotationRef = useRef<number | null>(null);
+  const lastImageDataRef = useRef<Uint8ClampedArray | null>(null);
+  const motionDetectionIntervalRef = useRef<any>(null);
+  const motionScoreRef = useRef<number>(0);
+  
+  // Reset scan state when entering room scan step
+  useEffect(() => {
+    if (step === 'roomScan') {
+      motionScoreRef.current = 0;
+      setMotionScore(0);
+      setPixelMotionScore(0);
+      initialRotationRef.current = null;
+      lastImageDataRef.current = null;
+      setScanCountdown(15);
+    }
+  }, [step]);
+
+  const requestOrientationPermission = async () => {
+    if (typeof (DeviceOrientationEvent as any).requestPermission === 'function') {
+      try {
+        const permission = await (DeviceOrientationEvent as any).requestPermission();
+        if (permission === 'granted') {
+          setPermissionGranted(true);
+          return true;
+        }
+      } catch (err) {
+        console.error("Orientation permission denied", err);
+      }
+      return false;
+    }
+    setPermissionGranted(true);
+    return true;
+  };
 
   useEffect(() => {
     let timer: any;
-    let motionInterval: any;
+
+    const handleOrientation = (event: DeviceOrientationEvent) => {
+        if (event.alpha !== null) {
+            if (initialRotationRef.current === null) {
+                initialRotationRef.current = event.alpha;
+            } else {
+                let diff = Math.abs(event.alpha - initialRotationRef.current);
+                if (diff > 180) diff = 360 - diff; 
+                
+                const score = Math.min(100, Math.round((diff / 120) * 100));
+                motionScoreRef.current = Math.max(motionScoreRef.current, score);
+                setMotionScore(motionScoreRef.current);
+                if (score > 10) setIsRotating(true);
+            }
+        }
+    };
+
+    const detectPixelMotion = () => {
+        const video = videoRef.current;
+        const canvas = canvasRef.current;
+        if (!video || !canvas || video.readyState !== 4) return;
+
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        if (!ctx) return;
+
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        const currentData = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+
+        if (lastImageDataRef.current) {
+            let diff = 0;
+            // Compare pixels (every 4th value is Alpha, we check RGB)
+            for (let i = 0; i < currentData.length; i += 4) {
+                const rDiff = Math.abs(currentData[i] - lastImageDataRef.current[i]);
+                const gDiff = Math.abs(currentData[i+1] - lastImageDataRef.current[i+1]);
+                const bDiff = Math.abs(currentData[i+2] - lastImageDataRef.current[i+2]);
+                if (rDiff + gDiff + bDiff > 30) diff++;
+            }
+
+            // If more than 5% of pixels changed, count as motion
+            const motionRatio = diff / (canvas.width * canvas.height);
+            if (motionRatio > 0.05) {
+                setIsRotating(true);
+                setPixelMotionScore(prev => {
+                    const next = Math.min(100, prev + 2); // Slowly increment
+                    motionScoreRef.current = Math.max(motionScoreRef.current, next);
+                    setMotionScore(motionScoreRef.current);
+                    return next;
+                });
+            }
+        }
+        lastImageDataRef.current = currentData;
+    };
 
     if (step === 'roomScan') {
-       // Timer logic
+       window.addEventListener('deviceorientation', handleOrientation);
+       motionDetectionIntervalRef.current = setInterval(detectPixelMotion, 200);
+
+       if (scanCountdown === 15 && !mediaRecorderRef.current && micStreamRef.current) {
+           try {
+               const mediaRecorder = new MediaRecorder(micStreamRef.current, { mimeType: 'video/webm;codecs=vp9' });
+               mediaRecorderRef.current = mediaRecorder;
+               chunksRef.current = [];
+
+               mediaRecorder.ondataavailable = (e) => {
+                   if (e.data.size > 0) chunksRef.current.push(e.data);
+               };
+
+               mediaRecorder.onstop = async () => {
+                   const blob = new Blob(chunksRef.current, { type: 'video/webm' });
+                   const { data: { session } } = await supabase.auth.getSession();
+                   
+                   const formData = new FormData();
+                   formData.append('room_scan_video', blob, 'room_scan.webm');
+                   formData.append('job_id', jobId as string);
+                   formData.append('rotation', motionScoreRef.current.toString());
+                   
+                   fetch("http://localhost:8000/api/jobs/room-scan/", {
+                       method: 'POST',
+                       headers: { "Authorization": `Bearer ${session?.access_token}` },
+                       body: formData
+                   }).catch(e => console.error("Failed to upload scan", e));
+               };
+
+               mediaRecorder.start();
+           } catch (err) {
+               console.error("MediaRecorder setup failed:", err);
+           }
+       }
+
        if (scanCountdown > 0) {
            timer = setInterval(() => {
                setScanCountdown(prev => prev - 1);
            }, 1000);
+       } else if (scanCountdown === 0 && mediaRecorderRef.current?.state === 'recording') {
+           mediaRecorderRef.current.stop();
        }
-
-       // Motion Detection logic
-       motionInterval = setInterval(() => {
-           if (videoRef.current && canvasRef.current) {
-               const video = videoRef.current;
-               const canvas = canvasRef.current;
-               const ctx = canvas.getContext('2d', { willReadFrequently: true });
-               if (!ctx) return;
-
-               ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-               const currentFrame = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-
-               if (prevFrameRef.current) {
-                   let diff = 0;
-                   for (let i = 0; i < currentFrame.length; i += 4) {
-                       // Simple diff check on RGB
-                       diff += Math.abs(currentFrame[i] - prevFrameRef.current[i]) +
-                               Math.abs(currentFrame[i+1] - prevFrameRef.current[i+1]) +
-                               Math.abs(currentFrame[i+2] - prevFrameRef.current[i+2]);
-                   }
-                   
-                   const threshold = 100000; // Empirical threshold for motion
-                   if (diff > threshold) {
-                       setIsRotating(true);
-                       setMotionScore(prev => Math.min(prev + 2, 100)); // Increase progress
-                   } else {
-                       setIsRotating(false);
-                   }
-               }
-               prevFrameRef.current = currentFrame;
-           }
-       }, 200);
     }
     
     return () => {
         clearInterval(timer);
-        clearInterval(motionInterval);
+        clearInterval(motionDetectionIntervalRef.current);
+        window.removeEventListener('deviceorientation', handleOrientation);
+        lastImageDataRef.current = null;
+        initialRotationRef.current = null;
     };
-  }, [step, scanCountdown]);
+  }, [step, scanCountdown, jobId]);
 
   const formatAIResponse = (text: string) => {
       return text.replace(/\[Candidate's Name\]/g, candidateName)
@@ -423,7 +536,7 @@ export default function InterviewEnvironment() {
               
               if (next === "END_INTERVIEW") {
                   setIsFinished(true);
-                  const closing = "Thank you for your time. That concludes our interview. Please click 'Submit Final Interview' to see your results.";
+                  const closing = "Thank you for your time. That concludes the voice portion of our interview. We will now proceed to the live coding assessment. Please click 'Proceed to Coding Round' when you are ready.";
                   speak(closing);
                   const updatedTranscript = transcript.trim() + `\n\n[AI Recruiter]: ${closing}`;
                   setTranscript(updatedTranscript);
@@ -522,72 +635,16 @@ export default function InterviewEnvironment() {
       return;
     }
     setEvaluating(true);
-    setError("");
     
-    try {
-      const { data: { session } } = await supabase.auth.getSession();
-      const token = session?.access_token;
-      const res = await fetch("http://localhost:8000/api/jobs/evaluate-interview/", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${token}`
-        },
-        body: JSON.stringify({
-          job_id: jobId,
-          transcript: transcript
-        })
-      });
-
-      if (res.ok) {
-        const data = await res.json();
-        setEvaluation(data);
-      } else {
-        const d = await res.json();
-        setError(d.error || "Evaluation failed");
-      }
-    } catch (err) {
-      setError("Network error");
-      console.error(err);
-    } finally {
-      setEvaluating(false);
-    }
+    // Save transcript locally to pass to Coding Round for Combined Evaluation
+    sessionStorage.setItem("interview_transcript", transcript);
+    
+    // Redirect to Phase 2: Live Coding Assessment
+    router.push(`/student/interview/${jobId}/coding`);
   };
 
   const applyToJob = async () => {
-    if (!evaluation) return;
-    setApplying(true);
-    setError("");
-
-    try {
-      const { data: { session } } = await supabase.auth.getSession();
-      const token = session?.access_token;
-      const res = await fetch("http://localhost:8000/api/jobs/apply/", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${token}`
-        },
-        body: JSON.stringify({
-          job: jobId,
-          resume_match_score: 95, // Hardcoded for demo, normally passed from matching step
-          interview_score: evaluation.interview_score,
-          interview_feedback: JSON.stringify(evaluation),
-          resume_skills: [] // Standard payload
-        })
-      });
-
-      if (res.ok) {
-        router.push("/student/jobs?applied=true");
-      } else {
-        const data = await res.json();
-        setError(data[0] || "Failed to apply");
-      }
-    } catch (err: any) {
-      setError(err.message || "Network Error");
-    } finally {
-      setApplying(false);
-    }
+    // Deprecated in favor of Combined Evaluation in the Coding Round
   };
 
   if (step === 'loading') {
@@ -689,11 +746,12 @@ export default function InterviewEnvironment() {
                     )}
 
                     <button 
-                        onClick={() => {
+                        onClick={async () => {
                             if (!profilePhoto) {
                                 setError("Identity verification photo required. Please upload one in your profile.");
                                 return;
                             }
+                            await requestOrientationPermission();
                             setStep('roomScan');
                         }}
                         className="w-full bg-slate-900 hover:bg-black text-white py-4 rounded-2xl font-bold transition-all shadow-xl shadow-slate-900/10 flex items-center justify-center gap-3 group"
@@ -782,7 +840,13 @@ export default function InterviewEnvironment() {
 
                 <div className="flex gap-4 max-w-md mx-auto">
                     <button 
-                        onClick={() => { setStep('instructions'); setScanCountdown(15); setMotionScore(0); }}
+                        onClick={() => { 
+                            setStep('instructions'); 
+                            setScanCountdown(15); 
+                            setMotionScore(0);
+                            motionScoreRef.current = 0;
+                            setPixelMotionScore(0);
+                        }}
                         className="flex-1 bg-white/5 hover:bg-white/10 text-white/60 py-4 rounded-2xl font-bold transition-all text-xs uppercase tracking-widest"
                     >
                         Back
@@ -1055,7 +1119,7 @@ export default function InterviewEnvironment() {
                                     disabled={evaluating}
                                     className="px-10 py-4 bg-emerald-600 hover:bg-emerald-500 text-white rounded-2xl font-black text-[10px] uppercase tracking-[0.2em] transition-all shadow-xl disabled:opacity-50"
                                 >
-                                    {evaluating ? "Evaluating..." : "Exit Room"}
+                                    {evaluating ? "Evaluating..." : "Proceed to Coding Round"}
                                 </button>
                             )}
 

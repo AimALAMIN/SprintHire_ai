@@ -2,6 +2,8 @@ import json
 import os
 import PyPDF2
 import google.generativeai as genai
+from django.core.files.storage import default_storage
+from django.core.files.base import ContentFile
 
 from rest_framework import generics, status, views
 from rest_framework.response import Response
@@ -209,13 +211,14 @@ class GenerateNextQuestionView(views.APIView):
         
         Rules:
         1. Be professional, conversational and human-like.
-        2. Formal Intro: If the transcript is empty or only has the intro, introduce yourself: "Hello [Candidate's Name], I'm Alex, your AI recruitment partner for this session at {job.company.name}. I'll be guiding you through this interview today. To begin, could you please tell me a bit about yourself and your professional journey?"
-        3. Acknowledge their previous point if it's natural (e.g., "That's interesting, how did you handle...").
-        4. Focus depth: For technical roles (like Engineer or Developer), include at least one specific coding or algorithmic problem and ask for step-by-step logic.
-        5. Progression: Spend 2-3 questions on background, 4-6 questions on technical depth, and 2-3 questions on behavioral fit.
-        6. Final Wrap-up: For the VERY LAST question (around question 10-12), ask: "Before we conclude, do you have any questions for me about the role or the company?" and then provide a brief, professional wrap-up in the next turn if they ask something, or end it.
-        7. If you have completed the candidate questions phase or reached the limit, output exactly "END_INTERVIEW".
-        8. Output ONLY the question text (or "END_INTERVIEW"). No other formatting, markdown, or chat history labels.
+        2. Framework: You must organically walk the candidate through this structure:
+           Phase A: Introduction & Background (Resume overview)
+           Phase B: Technical Depth (Probing the required skills listed above)
+           Phase C: Problem Solving / Scenario (Give them a hypothetical situation)
+           Phase D: Closing (Any questions for us?)
+        3. Dynamic Pacing: Do NOT strictly limit the number of questions. Dive deeper into interesting technical answers. Move on from a topic if the candidate's knowledge is exhausted.
+        4. When the framework is complete and all topics are exhausted, output EXACTLY "END_INTERVIEW".
+        5. Output ONLY the question text. Do not include markdown, JSON, or chat history labels like [AI Recruiter]:.
         """
         try:
             model = genai.GenerativeModel('gemini-2.5-flash')
@@ -281,19 +284,73 @@ class AIInterviewEvaluationView(views.APIView):
         except Exception as e:
             return Response({"error": str(e)}, status=500)
 
+class AICombinedEvaluationView(views.APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, *args, **kwargs):
+        transcript = request.data.get('transcript', '')
+        job_id = request.data.get('job_id')
+        coding_score = request.data.get('coding_score')
+        candidate_code = request.data.get('candidate_code', '')
+
+        if not transcript or not job_id:
+            return Response({"error": "Transcript and job_id are required"}, status=400)
+
+        try:
+            job = Job.objects.get(id=job_id)
+        except Job.DoesNotExist:
+            return Response({"error": "Job not found"}, status=404)
+
+        prompt = f"""
+        You are an expert AI recruiter. Evaluate the following candidate for '{job.title}'.
+        Job Description: {job.description}
+        
+        The candidate completed a voice interview and a live coding assessment.
+        
+        Voice Transcript:
+        {transcript}
+        
+        Coding Assessment Code Snippet:
+        {candidate_code}
+        
+        Automated Coding Output Score: {coding_score}%
+
+        Please output a JSON object EXACTLY matching this schema with no markdown:
+        {{
+            "communication_score": <int 0-10>,
+            "coding_logic_score": <int 0-10>,
+            "confidence_score": <int 0-10>,
+            "overall_interview_score": <int 0-100>,
+            "hire_recommendation": "Strong Yes"
+        }}
+        """
+        try:
+            model = genai.GenerativeModel('gemini-2.5-flash')
+            response = model.generate_content(prompt)
+            import re
+            text = response.text.strip()
+            match = re.search(r'\{.*\}', text, re.DOTALL)
+            if match: text = match.group(0)
+            else: text = "{}"
+            return Response(json.loads(text))
+        except Exception as e:
+            return Response({"error": str(e)}, status=500)
+
 class ApplyJobView(generics.CreateAPIView):
     serializer_class = ApplicationSerializer
     permission_classes = [IsAuthenticated]
 
     def perform_create(self, serializer):
-        # The user provides job_id, resume_skills, interview_score, interview_feedback in the request payload
-        # Ensure they don't apply twice
         job_id = self.request.data.get('job')
+        coding_score = self.request.data.get('coding_score', 0)
+        transcript = self.request.data.get('transcript', '')
+        candidate_code = self.request.data.get('candidate_code', '')
+        
         if Application.objects.filter(job_id=job_id, user=self.request.user).exists():
             from rest_framework.exceptions import ValidationError
             raise ValidationError("You have already applied for this job.")
 
-        serializer.save(user=self.request.user)
+        serializer.save(user=self.request.user, coding_score=coding_score, transcript=transcript, candidate_code=candidate_code)
 
 class LogProctoringViolationView(views.APIView):
     permission_classes = [IsAuthenticated]
@@ -321,3 +378,77 @@ class LogProctoringViolationView(views.APIView):
             return Response({"error": "No active application found for this job"}, status=404)
         except Exception as e:
             return Response({"error": str(e)}, status=500)
+
+class RoomScanView(views.APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, *args, **kwargs):
+        video = request.FILES.get('room_scan_video')
+        job_id = request.data.get('job_id')
+        rotation_str = request.data.get('rotation', '0')
+        
+        try:
+            rotation = float(rotation_str)
+        except ValueError:
+            rotation = 0.0
+
+        if not video:
+            return Response({"error": "Video file is required"}, status=400)
+
+        job = None
+        if job_id:
+            try:
+                job = Job.objects.get(id=job_id)
+            except Job.DoesNotExist:
+                pass
+                
+        # Try finding the application, although it might not exist yet if they haven't submitted
+        application = Application.objects.filter(job_id=job_id, user=request.user).first() if job_id else None
+
+        from .models import RoomScan
+        scan = RoomScan.objects.create(
+            user=request.user,
+            job=job,
+            application=application,
+            video=video,
+            rotation_angle=rotation,
+            is_verified=rotation >= 120 # Arbitrary threshold, verified if they moved 120+ degrees
+        )
+
+        return Response({
+            "message": "Room scan uploaded successfully",
+            "is_verified": scan.is_verified,
+            "scan_id": scan.id
+        }, status=status.HTTP_201_CREATED)
+
+class CodingChallengeView(views.APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, *args, **kwargs):
+        job_id = request.query_params.get('job_id')
+        
+        if not job_id:
+            return Response({"error": "job_id is required"}, status=400)
+            
+        from .models import CodingChallenge
+        challenges = CodingChallenge.objects.filter(job_id=job_id)
+        
+        if not challenges.exists():
+            # Fallback to random if job has no mapped challenges
+            challenges = CodingChallenge.objects.filter(job__isnull=True)
+            if not challenges.exists():
+                return Response({"error": "No coding challenges found"}, status=404)
+                
+        # Pick the first one for simplicity, or random.choice(challenges)
+        challenge = challenges.first()
+        
+        return Response({
+            "id": challenge.id,
+            "title": challenge.title,
+            "difficulty": challenge.difficulty,
+            "description": challenge.description,
+            "examples": challenge.examples,
+            "constraints": challenge.constraints,
+            "hidden_test_cases": challenge.hidden_test_cases,
+            "starterCode": challenge.starter_code
+        }, status=200)

@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { supabase } from "@/lib/supabase";
-import { Upload, FileText, Briefcase, Zap, CheckCircle2, ChevronRight, AlertCircle, Save } from "lucide-react";
+import { Upload, FileText, Briefcase, Zap, CheckCircle2, ChevronRight, AlertCircle, Save, BookOpen, Youtube, GraduationCap, PlayCircle } from "lucide-react";
 import SidebarLayout from "@/components/SidebarLayout";
 
 export default function ResumeAnalyzerPage() {
@@ -16,6 +16,8 @@ export default function ResumeAnalyzerPage() {
     const [selectedResumeId, setSelectedResumeId] = useState<string | null>(null);
     const [useSaved, setUseSaved] = useState(false);
     const [toast, setToast] = useState<{ message: string; type: "success" | "error" } | null>(null);
+    const [courses, setCourses] = useState<any[]>([]);
+    const [loadingCourses, setLoadingCourses] = useState(false);
 
     const showToast = (message: string, type: "success" | "error" = "success") => {
         setToast({ message, type });
@@ -71,6 +73,7 @@ export default function ResumeAnalyzerPage() {
         setError(null);
         setAnalyzing(true);
         setResult(null);
+        setCourses([]);
 
         const { data: { session } } = await supabase.auth.getSession();
         const token = session?.access_token;
@@ -152,6 +155,42 @@ export default function ResumeAnalyzerPage() {
             setError(err.message || "Failed to save to profile.");
         } finally {
             setAnalyzing(false);
+        }
+    };
+
+    const handleGetCourses = async () => {
+        if (!result || !result.missing_skills || result.missing_skills.length === 0) return;
+        setLoadingCourses(true);
+        setError(null);
+
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session) {
+            setError("Session expired. Please log in again.");
+            setLoadingCourses(false);
+            return;
+        }
+
+        try {
+            const response = await fetch("http://localhost:8000/api/jobs/courses/recommend/", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "Authorization": `Bearer ${session.access_token}`
+                },
+                body: JSON.stringify({ skills: result.missing_skills }),
+            });
+
+            if (!response.ok) {
+                throw new Error("Failed to fetch course recommendations");
+            }
+
+            const data = await response.json();
+            setCourses(data.courses || []);
+        } catch (err: any) {
+            console.error(err);
+            setError(err.message || "Failed to load course recommendations.");
+        } finally {
+            setLoadingCourses(false);
         }
     };
 
@@ -366,11 +405,54 @@ export default function ResumeAnalyzerPage() {
                                         </div>
                                     </div>
 
-                                    <div className="border-t border-slate-200 pt-6 mt-6 space-y-3">
+                                    <div className="border-t border-slate-200 pt-6 mt-6 space-y-4">
+                                        {result.missing_skills && result.missing_skills.length > 0 && courses.length === 0 && (
+                                            <button
+                                                onClick={handleGetCourses}
+                                                disabled={loadingCourses}
+                                                className="w-full py-4 bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-300 text-white rounded-xl font-bold transition-all text-sm tracking-wide shadow-md flex items-center justify-center gap-2"
+                                            >
+                                                {loadingCourses ? (
+                                                    <div className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin"></div>
+                                                ) : <BookOpen className="w-4 h-4" />}
+                                                {loadingCourses ? "FINDING BEST COURSES..." : "GET COURSE RECOMMENDATIONS"}
+                                            </button>
+                                        )}
+
+                                        {courses.length > 0 && (
+                                            <div className="mt-6 space-y-4">
+                                                <h3 className="font-bold text-slate-800 text-lg flex items-center gap-2">
+                                                    <GraduationCap className="w-5 h-5 text-indigo-600" />
+                                                    Recommended Learning Paths
+                                                </h3>
+                                                <div className="grid grid-cols-1 gap-3 max-h-80 overflow-y-auto pr-2 pb-2">
+                                                    {courses.map((course, idx) => {
+                                                        const isUdemy = course.platform.toLowerCase() === 'udemy';
+                                                        const isCoursera = course.platform.toLowerCase() === 'coursera';
+                                                        const isYouTube = course.platform.toLowerCase() === 'youtube';
+                                                        return (
+                                                            <a key={idx} href={course.url} target="_blank" rel="noopener noreferrer" 
+                                                                className="flex flex-col p-4 border border-slate-200 rounded-xl hover:border-indigo-300 hover:shadow-md transition-all bg-white group gap-2">
+                                                                <div className="flex items-center gap-2">
+                                                                    {isUdemy && <span className="px-2 py-1 bg-purple-100 text-purple-700 text-[10px] font-black rounded uppercase">Udemy</span>}
+                                                                    {isCoursera && <span className="px-2 py-1 bg-blue-100 text-blue-700 text-[10px] font-black rounded uppercase">Coursera</span>}
+                                                                    {isYouTube && <Youtube className="w-5 h-5 text-red-600" />}
+                                                                    <span className="text-xs font-semibold text-slate-500 truncate ml-auto">Target: {course.skill}</span>
+                                                                </div>
+                                                                <p className="font-bold text-slate-800 text-sm group-hover:text-indigo-600 transition-colors line-clamp-2 leading-tight">
+                                                                    {course.title}
+                                                                </p>
+                                                            </a>
+                                                        );
+                                                    })}
+                                                </div>
+                                            </div>
+                                        )}
+
                                         <button 
                                             onClick={handleSaveToProfile}
                                             disabled={!!selectedResumeId || analyzing}
-                                            className="w-full py-4 bg-blue-600 hover:bg-blue-700 disabled:bg-slate-100 disabled:text-slate-400 text-white rounded-xl font-bold transition-all text-sm tracking-wide shadow-md flex items-center justify-center gap-2"
+                                            className="w-full py-4 bg-blue-600 hover:bg-blue-700 disabled:bg-slate-100 disabled:text-slate-400 text-white rounded-xl font-bold transition-all text-sm tracking-wide shadow-md flex items-center justify-center gap-2 mt-2"
                                         >
                                             <Save className="w-4 h-4" />
                                             {selectedResumeId ? "ALREADY IN PROFILE" : "SAVE TO MY PROFILE"}
