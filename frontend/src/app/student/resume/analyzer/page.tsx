@@ -96,7 +96,7 @@ export default function ResumeAnalyzerPage() {
             const { data: { session } } = await supabase.auth.getSession();
             if (!session) return;
             try {
-                const response = await fetch("http://127.0.0.1:8000/api/resume/save-to-profile/", {
+                const response = await fetch("http://localhost:8000/api/resume/save-to-profile/", {
                     headers: { "Authorization": `Bearer ${session.access_token}` }
                 });
                 if (response.ok) setSavedResumes(await response.json());
@@ -135,7 +135,7 @@ export default function ResumeAnalyzerPage() {
             }
             formData.append("jd", jd);
 
-            const response = await fetch("http://127.0.0.1:8000/api/resume/upload/", {
+            const response = await fetch("http://localhost:8000/api/resume/upload/", {
                 method: "POST",
                 headers: {
                     "Authorization": `Bearer ${token}`
@@ -178,7 +178,7 @@ export default function ResumeAnalyzerPage() {
         }
 
         try {
-            const response = await fetch("http://127.0.0.1:8000/api/resume/save-to-profile/", {
+            const response = await fetch("http://localhost:8000/api/resume/save-to-profile/", {
                 method: "POST",
                 headers: {
                     "Authorization": `Bearer ${session.access_token}`
@@ -200,8 +200,42 @@ export default function ResumeAnalyzerPage() {
         }
     };
 
+    const handleAddCourseToLearning = async (course: any) => {
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session) return;
+
+        try {
+            const response = await fetch("http://localhost:8000/api/jobs/learning/roadmap/add-course/", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "Authorization": `Bearer ${session.access_token}`
+                },
+                body: JSON.stringify({ 
+                    course: {
+                        title: course.title,
+                        platform: course.platform,
+                        url: course.url,
+                        description: course.description,
+                        skills: [course.skill || "General"]
+                    }
+                }),
+            });
+
+            if (response.ok) {
+                showToast("Course added to your Learning Roadmap!", "success");
+            } else {
+                const errData = await response.json().catch(() => ({}));
+                showToast(errData.error || "Failed to add course.", "error");
+            }
+        } catch (err) {
+            console.error(err);
+            showToast("An error occurred.", "error");
+        }
+    };
+
     const handleGetCourses = async () => {
-        if (!result || !result.missing_skills || result.missing_skills.length === 0) return;
+        if (!result) return;
         setLoadingCourses(true);
         setError(null);
 
@@ -219,7 +253,10 @@ export default function ResumeAnalyzerPage() {
                     "Content-Type": "application/json",
                     "Authorization": `Bearer ${session.access_token}`
                 },
-                body: JSON.stringify({ skills: result.missing_skills }),
+                body: JSON.stringify({ 
+                    skills: result.missing_skills || [],
+                    strong_skills: result.strong_skills || []
+                }),
             });
 
             if (!response.ok) {
@@ -481,19 +518,29 @@ export default function ResumeAnalyzerPage() {
                                                         const isCoursera = course.platform.toLowerCase() === 'coursera';
                                                         const isYouTube = course.platform.toLowerCase() === 'youtube';
                                                         return (
-                                                            <a key={idx} href={course.url} target="_blank" rel="noopener noreferrer" 
-                                                                className="flex flex-col p-4 border border-slate-200 rounded-xl hover:border-indigo-300 hover:shadow-md transition-all bg-white group gap-2">
-                                                                <div className="flex items-center gap-2">
-                                                                    {isUdemy && <span className="px-2 py-1 bg-purple-100 text-purple-700 text-[10px] font-black rounded uppercase">Udemy</span>}
-                                                                    {isCoursera && <span className="px-2 py-1 bg-blue-100 text-blue-700 text-[10px] font-black rounded uppercase">Coursera</span>}
-                                                                    {isYouTube && <Youtube className="w-5 h-5 text-red-600" />}
-                                                                    <span className="text-xs font-semibold text-slate-500 truncate ml-auto">Target: {course.skill}</span>
-                                                                </div>
-                                                                <p className="font-bold text-slate-800 text-sm group-hover:text-indigo-600 transition-colors line-clamp-2 leading-tight">
-                                                                    {course.title}
-                                                                </p>
-                                                            </a>
-                                                        );
+                                                             <div key={idx} className="flex flex-col p-4 border border-slate-200 rounded-xl hover:border-indigo-300 hover:shadow-md transition-all bg-white group gap-2 relative">
+                                                                  <div className="flex items-center gap-2">
+                                                                      {isUdemy && <span className="px-2 py-1 bg-purple-100 text-purple-700 text-[10px] font-black rounded uppercase">Udemy</span>}
+                                                                      {isCoursera && <span className="px-2 py-1 bg-blue-100 text-blue-700 text-[10px] font-black rounded uppercase">Coursera</span>}
+                                                                      {isYouTube && <Youtube className="w-5 h-5 text-red-600" />}
+                                                                      <span className="text-xs font-semibold text-slate-500 truncate ml-auto">Target: {course.skill}</span>
+                                                                  </div>
+                                                                  <p className="font-bold text-slate-800 text-sm group-hover:text-indigo-600 transition-colors line-clamp-2 leading-tight">
+                                                                      {course.title}
+                                                                  </p>
+                                                                  <div className="flex gap-2 mt-2">
+                                                                      <a href={course.url} target="_blank" rel="noopener noreferrer" 
+                                                                          className="flex-1 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-[10px] font-black uppercase text-center transition-colors">
+                                                                          View Course
+                                                                      </a>
+                                                                      <button 
+                                                                          onClick={() => handleAddCourseToLearning(course)}
+                                                                          className="flex-1 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-[10px] font-black uppercase transition-colors flex items-center justify-center gap-1">
+                                                                          <Zap className="w-3 h-3" /> Add to Learning
+                                                                      </button>
+                                                                  </div>
+                                                             </div>
+                                                         );
                                                     })}
                                                 </div>
                                             </div>

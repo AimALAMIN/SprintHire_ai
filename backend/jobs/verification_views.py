@@ -46,12 +46,18 @@ class SkillQuizView(views.APIView):
         """
 
         try:
-            model = genai.GenerativeModel('gemini-2.5-flash')
+            model = genai.GenerativeModel('gemini-3.1-flash-lite-preview')
             response = model.generate_content(prompt)
             import re
             text = response.text.strip()
+            # Robust JSON extraction
             match = re.search(r'\{.*\}', text, re.DOTALL)
-            data = json.loads(match.group(0))
+            if match:
+                text = match.group(0)
+            elif "```json" in text:
+                text = text.split("```json")[1].split("```")[0].strip()
+            
+            data = json.loads(text)
             return Response(data)
         except Exception as e:
             return Response({"error": str(e)}, status=500)

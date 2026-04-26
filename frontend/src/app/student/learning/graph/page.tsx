@@ -29,7 +29,7 @@ export default function SkillGraphExplorer() {
         setLoading(true);
         const { data: { session } } = await supabase.auth.getSession();
         try {
-            const res = await fetch("http://localhost:8000/api/learning/skill-graph/", {
+            const res = await fetch("http://localhost:8000/api/jobs/learning/skill-graph/", {
                 method: "POST",
                 headers: { 
                     "Content-Type": "application/json",
@@ -156,33 +156,8 @@ export default function SkillGraphExplorer() {
                             ref={fgRef}
                             graphData={graphData}
                             nodeLabel={(node: any) => node.label || node.id}
-                            nodeAutoColorBy="group"
-                            nodeCanvasObject={(node: any, ctx, globalScale) => {
-                                const label = node.label || node.id;
-                                const fontSize = 12/globalScale;
-                                ctx.font = `${fontSize}px Inter, sans-serif`;
-                                const textWidth = ctx.measureText(label).width;
-                                const bckgDimensions = [textWidth, fontSize].map(n => n + fontSize * 0.2); // some padding
-
-                                // Node Circle
-                                ctx.beginPath();
-                                ctx.arc(node.x, node.y, 5, 0, 2 * Math.PI, false);
-                                ctx.fillStyle = node.id === rootSkill ? '#6366f1' : (node.color || '#374151');
-                                ctx.fill();
-
-                                // Stroke for focus
-                                if (node.id === rootSkill) {
-                                    ctx.strokeStyle = '#818cf8';
-                                    ctx.lineWidth = 2/globalScale;
-                                    ctx.stroke();
-                                }
-
-                                // Text
-                                ctx.textAlign = 'center';
-                                ctx.textBaseline = 'middle';
-                                ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
-                                ctx.fillText(label, node.x, node.y + 10);
-                            }}
+                            nodeColor={(node: any) => node.id === rootSkill ? '#6366f1' : (node.color || '#374151')}
+                            nodeVal={(node: any) => node.val || 10}
                             linkLabel={(link: any) => link.label}
                             linkDirectionalParticles={2}
                             linkDirectionalParticleSpeed={d => 0.005}

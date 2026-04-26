@@ -47,13 +47,40 @@ class SkillGraphView(views.APIView):
         """
 
         try:
-            model = genai.GenerativeModel('gemini-2.5-flash')
+            model = genai.GenerativeModel('gemini-3.1-flash-lite-preview')
             response = model.generate_content(prompt)
             import re
             text = response.text.strip()
+            # Robust JSON extraction
             match = re.search(r'\{.*\}', text, re.DOTALL)
-            data = json.loads(match.group(0)) if match else {"nodes": [], "links": []}
+            if match:
+                text = match.group(0)
+            elif "```json" in text:
+                text = text.split("```json")[1].split("```")[0].strip()
             
+            raw_data = json.loads(text) if text else {}
+            
+            # Extract nodes/links even if nested
+            nodes = raw_data.get("nodes", [])
+            if not nodes and "graph" in raw_data:
+                nodes = raw_data["graph"].get("nodes", [])
+            
+            links = raw_data.get("links", [])
+            if not links and "graph" in raw_data:
+                links = raw_data["graph"].get("links", [])
+
+            # Final data structure
+            data = {"nodes": nodes, "links": links}
+            
+            # Ensure nodes have IDs and Labels
+            for node in data["nodes"]:
+                if "id" not in node:
+                    node["id"] = node.get("name", node.get("label", "Unknown"))
+                if "label" not in node:
+                    node["label"] = node["id"]
+                if "group" not in node:
+                    node["group"] = 1
+
             # Market Intelligence Overlay: Calculate Demand from real Jobs
             all_jobs = Job.objects.filter(is_active=True)
             skill_counts = Counter()
@@ -69,9 +96,6 @@ class SkillGraphView(views.APIView):
                 demand_score = (skill_counts[name] / max_count) * 20 if name in skill_counts else 0
                 node["val"] = node.get("val", 10) + demand_score
                 node["demand_indicator"] = skill_counts[name]
-                
-            # Identify 'Next Best Skills' if they are linked to current root but user doesn't have them
-            # (Note: In a full implementation, we'd compare against StudentProfile.resume_skills)
                 
             return Response(data)
             

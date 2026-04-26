@@ -30,10 +30,18 @@ export default function InterviewEnvironment() {
   const [warnings, setWarnings] = useState(0);
   const [disqualified, setDisqualified] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [step, setStep] = useState<'loading' | 'instructions' | 'roomScan' | 'interview'>('loading');
+  const [step, setStep] = useState<'loading' | 'instructions' | 'roomScan' | 'aptitude' | 'interview'>('loading');
   const [micLevel, setMicLevel] = useState(0);
   const [roomScanCompleted, setRoomScanCompleted] = useState(false);
   const [scanCountdown, setScanCountdown] = useState(15);
+  
+  // Aptitude Round State
+  const [aptitudeQuestions, setAptitudeQuestions] = useState<any[]>([]);
+  const [currentAptitudeIndex, setCurrentAptitudeIndex] = useState(0);
+  const [aptitudeAnswers, setAptitudeAnswers] = useState<Record<number, number>>({});
+  const [aptitudeTimeLeft, setAptitudeTimeLeft] = useState(600); // 10 minutes
+  const [aptitudeFinished, setAptitudeFinished] = useState(false);
+
   const [motionScore, setMotionScore] = useState(0);
   const [pixelMotionScore, setPixelMotionScore] = useState(0);
   const [isRotating, setIsRotating] = useState(false);
@@ -46,6 +54,7 @@ export default function InterviewEnvironment() {
   const [proctoringStarted, setProctoringStarted] = useState(false);
   const [faceCheckStatus, setFaceCheckStatus] = useState<'verifying' | 'matched' | 'mismatch' | 'none' | 'multiple'>('verifying');
   const [noFaceCounter, setNoFaceCounter] = useState(0);
+  const [isLowLight, setIsLowLight] = useState(false);
   
   const audioContextRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
@@ -172,14 +181,14 @@ export default function InterviewEnvironment() {
         }
 
         // 2. Load Profile (for photo and name)
-        const profileRes = await fetch("http://localhost:8000/api/auth/profile/", {
+        const profileRes = await fetch("http://127.0.0.1:8000/api/auth/profile/", {
           headers: { "Authorization": `Bearer ${token}` }
         });
         if (profileRes.ok) {
           const profileData = await profileRes.json();
           if (profileData.full_name) setCandidateName(profileData.full_name);
           if (profileData.profile_photo) {
-             setProfilePhoto(profileData.profile_photo.startsWith('http') ? profileData.profile_photo : `http://localhost:8000${profileData.profile_photo}`);
+             setProfilePhoto(profileData.profile_photo.startsWith('http') ? profileData.profile_photo : `http://127.0.0.1:8000${profileData.profile_photo}`);
           }
         }
 
@@ -271,15 +280,31 @@ export default function InterviewEnvironment() {
        
        let currentNoFaceCount = 0;
        
-       proctoringIntervalRef.current = setInterval(async () => {
+        proctoringIntervalRef.current = setInterval(async () => {
           const video = videoRef.current;
+          const canvas = canvasRef.current;
           if (!video || disqualified || isFinished || evaluation) return;
 
           // Safety check: video must be ready and have dimensions to avoid tensor errors
           if (video.readyState !== 4 || video.videoWidth === 0) return;
 
+          // Low Light Detection
+          if (canvas) {
+            const ctx = canvas.getContext('2d', { willReadFrequently: true });
+            if (ctx) {
+              ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+              const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+              let brightness = 0;
+              for (let i = 0; i < data.length; i += 4) {
+                brightness += (data[i] + data[i+1] + data[i+2]) / 3;
+              }
+              const avgBrightness = brightness / (data.length / 4);
+              setIsLowLight(avgBrightness < 40); // Threshold for "dim light"
+            }
+          }
+
           try {
-            const detections = await faceapi.detectAllFaces(video, new faceapi.TinyFaceDetectorOptions({ inputSize: 256, scoreThreshold: 0.5 }))
+            const detections = await faceapi.detectAllFaces(video, new faceapi.TinyFaceDetectorOptions({ inputSize: 256, scoreThreshold: 0.4 }))
               .withFaceLandmarks()
               .withFaceDescriptors();
 
@@ -288,14 +313,13 @@ export default function InterviewEnvironment() {
                 setNoFaceCounter(currentNoFaceCount);
                 setFaceCheckStatus('none');
                 
-                // Add grace period: 4 consecutive missed frames (approx 12 seconds with 3s intervals) before striking
-                if (currentNoFaceCount >= 4) {
+                // Increased grace period: 8 consecutive missed frames (approx 24 seconds with 3s intervals)
+                if (currentNoFaceCount >= 8) {
                     handleNewWarning('no_face', 'No face detected in camera feed for extended period');
-                    currentNoFaceCount = 0; // Reset after issuing warning to avoid spamming strikes
+                    currentNoFaceCount = 0; 
                     setNoFaceCounter(0);
                 }
             } else {
-                // If face returns, carefully reset the counter
                 if (currentNoFaceCount > 0) {
                     currentNoFaceCount = 0;
                     setNoFaceCounter(0);
@@ -305,7 +329,6 @@ export default function InterviewEnvironment() {
                     setFaceCheckStatus('multiple');
                     handleNewWarning('multiple_faces', `${detections.length} faces detected in camera feed`);
                 } else {
-                    // 1 face detected, check identity
                     const faceMatcher = new faceapi.FaceMatcher(referenceDescriptor, 0.6);
                     const bestMatch = faceMatcher.findBestMatch(detections[0].descriptor);
                     
@@ -455,7 +478,7 @@ export default function InterviewEnvironment() {
                    formData.append('job_id', jobId as string);
                    formData.append('rotation', motionScoreRef.current.toString());
                    
-                   fetch("http://localhost:8000/api/jobs/room-scan/", {
+                   fetch("http://127.0.0.1:8000/api/jobs/room-scan/", {
                        method: 'POST',
                        headers: { "Authorization": `Bearer ${session?.access_token}` },
                        body: formData
@@ -490,6 +513,70 @@ export default function InterviewEnvironment() {
       return text.replace(/\[Candidate's Name\]/g, candidateName)
                  .replace(/\[Candidate\]/g, candidateName);
   };
+
+  const startAptitude = async () => {
+    const { data: { session } } = await supabase.auth.getSession();
+    const token = session?.access_token;
+    
+    try {
+      const res = await fetch("http://127.0.0.1:8000/api/jobs/aptitude-assessment/", {
+        headers: { "Authorization": `Bearer ${token}` }
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setAptitudeQuestions(data.questions);
+        setStep('aptitude');
+        setAptitudeTimeLeft(600); // 10 mins
+      } else {
+        setError("Failed to load aptitude questions.");
+      }
+    } catch (err) {
+      setError("Connection error.");
+    }
+  };
+
+  const submitAptitude = async () => {
+    const { data: { session } } = await supabase.auth.getSession();
+    const token = session?.access_token;
+    
+    try {
+      const res = await fetch("http://127.0.0.1:8000/api/jobs/aptitude-assessment/", {
+        method: "POST",
+        headers: { 
+          "Authorization": `Bearer ${token}`,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ answers: aptitudeAnswers })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setAptitudeFinished(true);
+        // Automatically proceed to interview after 3 seconds or show result
+        setTimeout(() => {
+          startInterview();
+        }, 3000);
+      }
+    } catch (err) {
+      setError("Failed to submit aptitude.");
+    }
+  };
+
+  // Aptitude Timer
+  useEffect(() => {
+    let timer: any;
+    if (step === 'aptitude' && aptitudeTimeLeft > 0 && !aptitudeFinished) {
+      timer = setInterval(() => {
+        setAptitudeTimeLeft(prev => {
+          if (prev <= 1) {
+            submitAptitude();
+            return 0;
+          }
+          return prev - 1;
+        });
+      }, 1000);
+    }
+    return () => clearInterval(timer);
+  }, [step, aptitudeTimeLeft, aptitudeFinished]);
 
   const startInterview = async () => {
       const { data: { session } } = await supabase.auth.getSession();
@@ -672,38 +759,6 @@ export default function InterviewEnvironment() {
   };
 
   const applyToJob = async () => {
-    // Deprecated in favor of Combined Evaluation in the Coding Round
-  };
-      const token = session?.access_token;
-      const res = await fetch("http://127.0.0.1:8000/api/jobs/evaluate-interview/", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${token}`
-        },
-        body: JSON.stringify({
-          job_id: isScheduled ? null : jobId,
-          scheduled_id: isScheduled ? jobId : null,
-          transcript: transcript
-        })
-      });
-
-      if (res.ok) {
-        const data = await res.json();
-        setEvaluation(data);
-      } else {
-        const d = await res.json();
-        setError(d.error || "Evaluation failed");
-      }
-    } catch (err) {
-      setError("Network error");
-      console.error(err);
-    } finally {
-      setEvaluating(false);
-    }
-  };
-
-  const applyToJob = async () => {
     if (!evaluation) return;
     setApplying(true);
     setError("");
@@ -737,7 +792,6 @@ export default function InterviewEnvironment() {
     } finally {
       setApplying(false);
     }
-
   };
 
   if (step === 'loading') {
@@ -838,24 +892,148 @@ export default function InterviewEnvironment() {
                         </div>
                     )}
 
-                    <button 
-                        onClick={async () => {
-                            if (!profilePhoto) {
-                                setError("Identity verification photo required. Please upload one in your profile.");
-                                return;
-                            }
-                            await requestOrientationPermission();
-                            setStep('roomScan');
-                        }}
-                        className="w-full bg-slate-900 hover:bg-black text-white py-4 rounded-2xl font-bold transition-all shadow-xl shadow-slate-900/10 flex items-center justify-center gap-3 group"
-                    >
-                        Continue to Room Scan
-                        <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
-                    </button>
+                    <div className="flex gap-4">
+                        <button 
+                            onClick={async () => {
+                                const ok = await requestOrientationPermission();
+                                if (ok) setStep('roomScan');
+                            }}
+                            className="flex-1 py-5 bg-slate-100 hover:bg-slate-200 text-slate-900 rounded-2xl font-black transition-all border border-slate-200"
+                        >
+                            Room Scan
+                        </button>
+                        <button 
+                            onClick={async () => {
+                                if (!profilePhoto) {
+                                    setError("Identity verification photo required. Please upload one in your profile.");
+                                    return;
+                                }
+                                await startAptitude();
+                            }}
+                            disabled={!modelsLoaded}
+                            className="flex-[2] py-5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-2xl font-black shadow-xl shadow-indigo-200 transition-all flex items-center justify-center gap-3 disabled:opacity-50"
+                        >
+                            {modelsLoaded ? (
+                                <>Start Assessment <ArrowRight className="w-5 h-5" /></>
+                            ) : (
+                                <><Loader2 className="w-5 h-5 animate-spin" /> Initializing AI...</>
+                            )}
+                        </button>
+                    </div>
+
+                    {isLowLight && (
+                      <div className="mt-4 p-3 bg-amber-50 border border-amber-200 rounded-xl flex items-center gap-3 text-amber-800 animate-pulse">
+                        <Activity className="w-4 h-4" />
+                        <p className="text-[10px] font-bold uppercase tracking-wider">Warning: Low light detected. Please brighten your room.</p>
+                      </div>
+                    )}
                 </div>
             </div>
         </div>
       );
+  }
+
+  if (step === 'aptitude') {
+    return (
+      <div className="fixed inset-0 bg-slate-50 flex flex-col z-[100] overflow-auto">
+        {/* Aptitude Header */}
+        <div className="bg-white border-b border-slate-200 px-8 py-4 flex items-center justify-between sticky top-0 z-50">
+          <div className="flex items-center gap-4">
+            <div className="w-10 h-10 bg-indigo-600 rounded-xl flex items-center justify-center text-white font-black">A</div>
+            <div>
+              <h2 className="text-sm font-black text-slate-900 uppercase tracking-tight">Round 1: Aptitude Assessment</h2>
+              <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest">Time Remaining: {Math.floor(aptitudeTimeLeft / 60)}:{(aptitudeTimeLeft % 60).toString().padStart(2, '0')}</p>
+            </div>
+          </div>
+          <div className="w-64 h-2 bg-slate-100 rounded-full overflow-hidden">
+            <div 
+              className="h-full bg-indigo-600 transition-all duration-300" 
+              style={{ width: `${((currentAptitudeIndex + 1) / aptitudeQuestions.length) * 100}%` }}
+            />
+          </div>
+        </div>
+
+        <div className="max-w-3xl mx-auto w-full p-8 space-y-8 flex-1">
+          {aptitudeFinished ? (
+            <div className="text-center py-20 space-y-6">
+              <div className="w-20 h-20 bg-emerald-50 text-emerald-600 rounded-full flex items-center justify-center mx-auto shadow-inner">
+                <CheckCircle2 className="w-10 h-10" />
+              </div>
+              <h2 className="text-3xl font-black text-slate-900 tracking-tight">Aptitude Round Complete!</h2>
+              <p className="text-slate-500 font-medium">Your answers have been submitted. We are now transitioning to the Voice Interview round...</p>
+              <div className="flex justify-center gap-2">
+                {[1,2,3].map(i => <div key={i} className="w-2 h-2 bg-indigo-600 rounded-full animate-bounce" style={{ animationDelay: `${i * 0.2}s` }} />)}
+              </div>
+            </div>
+          ) : (
+            <>
+              <div className="bg-white p-10 rounded-[2.5rem] border border-slate-200 shadow-xl space-y-8">
+                <div className="flex items-center justify-between">
+                  <span className="px-3 py-1 bg-indigo-50 text-indigo-600 rounded-lg text-[10px] font-black uppercase tracking-widest border border-indigo-100">
+                    Question {currentAptitudeIndex + 1} of {aptitudeQuestions.length}
+                  </span>
+                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{aptitudeQuestions[currentAptitudeIndex]?.category}</span>
+                </div>
+                
+                <h3 className="text-2xl font-bold text-slate-900 leading-tight">
+                  {aptitudeQuestions[currentAptitudeIndex]?.question}
+                </h3>
+
+                <div className="grid grid-cols-1 gap-4">
+                  {aptitudeQuestions[currentAptitudeIndex]?.options.map((opt: string, i: number) => (
+                    <button 
+                      key={i}
+                      onClick={() => setAptitudeAnswers(prev => ({ ...prev, [aptitudeQuestions[currentAptitudeIndex].id]: i }))}
+                      className={`w-full text-left p-6 rounded-2xl border transition-all flex items-center gap-4 group ${
+                        aptitudeAnswers[aptitudeQuestions[currentAptitudeIndex].id] === i 
+                          ? 'border-indigo-600 bg-indigo-50 shadow-md shadow-indigo-100' 
+                          : 'border-slate-200 hover:border-indigo-300 hover:bg-slate-50'
+                      }`}
+                    >
+                      <span className={`w-10 h-10 rounded-xl flex items-center justify-center text-xs font-black transition-colors ${
+                        aptitudeAnswers[aptitudeQuestions[currentAptitudeIndex].id] === i 
+                          ? 'bg-indigo-600 text-white' 
+                          : 'bg-slate-100 text-slate-500 group-hover:bg-indigo-100 group-hover:text-indigo-600'
+                      }`}>
+                        {String.fromCharCode(65 + i)}
+                      </span>
+                      <span className={`font-bold ${aptitudeAnswers[aptitudeQuestions[currentAptitudeIndex].id] === i ? 'text-indigo-900' : 'text-slate-700'}`}>
+                        {opt}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex justify-between items-center gap-4">
+                <button 
+                  disabled={currentAptitudeIndex === 0}
+                  onClick={() => setCurrentAptitudeIndex(prev => prev - 1)}
+                  className="px-8 py-4 rounded-2xl font-bold text-slate-500 hover:bg-white transition-all disabled:opacity-30 border border-transparent hover:border-slate-200"
+                >
+                  Previous
+                </button>
+                {currentAptitudeIndex + 1 < aptitudeQuestions.length ? (
+                  <button 
+                    onClick={() => setCurrentAptitudeIndex(prev => prev + 1)}
+                    className="px-10 py-4 bg-slate-900 hover:bg-black text-white rounded-2xl font-bold shadow-xl transition-all"
+                  >
+                    Next Question
+                  </button>
+                ) : (
+                  <button 
+                    onClick={submitAptitude}
+                    className="px-10 py-4 bg-indigo-600 hover:bg-indigo-700 text-white rounded-2xl font-bold shadow-xl shadow-indigo-200 transition-all flex items-center gap-2"
+                  >
+                    Finish Aptitude Round <CheckCircle2 className="w-5 h-5" />
+                  </button>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    );
   }
 
   if (step === 'roomScan') {

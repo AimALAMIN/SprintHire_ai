@@ -112,6 +112,25 @@ class CodingChallenge(models.Model):
     def __str__(self):
         return f"Challenge: {self.title}"
 
+class AptitudeQuestion(models.Model):
+    CATEGORY_CHOICES = [
+        ('logical', 'Logical Reasoning'),
+        ('quantitative', 'Quantitative Aptitude'),
+        ('verbal', 'Verbal Ability'),
+        ('technical', 'Technical Aptitude'),
+    ]
+    question_text = models.TextField()
+    option_a = models.CharField(max_length=500)
+    option_b = models.CharField(max_length=500)
+    option_c = models.CharField(max_length=500)
+    option_d = models.CharField(max_length=500)
+    correct_option = models.CharField(max_length=1, choices=[('A', 'A'), ('B', 'B'), ('C', 'C'), ('D', 'D')])
+    category = models.CharField(max_length=20, choices=CATEGORY_CHOICES, default='logical')
+    explanation = models.TextField(blank=True)
+
+    def __str__(self):
+        return f"[{self.category}] {self.question_text[:50]}"
+
 class LearningRoadmap(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='roadmaps')
     title = models.CharField(max_length=255)

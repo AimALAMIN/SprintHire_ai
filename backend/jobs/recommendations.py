@@ -14,16 +14,7 @@ class CourseRecommendationEngine:
         self.user_level = user_level # 0-100 mastery scale
 
     def calculate_score(self, course):
-        """
-        Weighted scoring logic:
-        - Difficulty Match: 30 pts
-        - Recency: 20 pts
-        - Platform Quality: 20 pts
-        - Brand Recognition: 30 pts
-        """
         score = 0
-        
-        # 1. Difficulty Match
         c_level = course.get('level', 'intermediate').lower()
         if self.user_level < 30: # Beginner
             if c_level == 'beginner': score += 30
@@ -35,13 +26,11 @@ class CourseRecommendationEngine:
             if c_level == 'advanced': score += 30
             elif c_level == 'intermediate': score += 15
 
-        # 2. Recency (Simulated from 2024 boundary)
         if int(course.get('year', 2023)) >= 2024:
             score += 20
         elif int(course.get('year', 2023)) == 2023:
             score += 10
             
-        # 3. Platform Weights
         platform = course.get('platform', '').lower()
         if platform == 'coursera': score += 20
         elif platform == 'udemy': score += 15
@@ -55,10 +44,7 @@ class CourseRecommendationEngine:
             c['match_score'] = self.calculate_score(c)
             scored.append(c)
         
-        # Sort by score
         ranked = sorted(scored, key=lambda x: x['match_score'], reverse=True)
-        
-        # Diversify platforms (max 2 per platform in top 6)
         diversified = []
         p_counts = {}
         for c in ranked:
@@ -75,26 +61,34 @@ class CourseRecommendationView(views.APIView):
 
     def post(self, request, *args, **kwargs):
         skills = request.data.get('skills', [])
-        user_mastery = request.data.get('user_mastery', 50) # Fallback
+        user_mastery = request.data.get('user_mastery', 50)
         
         if not skills:
-            return Response({"error": "No skills provided"}, status=status.HTTP_400_BAD_REQUEST)
+            strong_skills = request.data.get('strong_skills', [])
+            if not strong_skills:
+                try:
+                    profile = request.user.student_profile
+                    strong_skills = profile.resume_skills or []
+                except: pass
+            
+            if strong_skills:
+                skills = [f"Advanced {s}" for s in strong_skills[:3]]
+            else:
+                return Response({"courses": []})
 
         engine = CourseRecommendationEngine(user_level=user_mastery)
 
         if not api_key:
-            # Fallback mock data with weights
             courses = []
             for skill in skills:
-                courses.append({"title": f"Intro to {skill}", "platform": "YouTube", "level": "beginner", "year": 2024, "url": "#"})
-                courses.append({"title": f"{skill} Specialist", "platform": "Coursera", "level": "intermediate", "year": 2024, "url": "#"})
+                courses.append({"title": f"Intro to {skill}", "platform": "YouTube", "level": "beginner", "year": 2024, "url": "#", "skill": skill, "description": f"Learn {skill} basics."})
+                courses.append({"title": f"{skill} Specialist", "platform": "Coursera", "level": "intermediate", "year": 2024, "url": "#", "skill": skill, "description": f"Deep dive into {skill}."})
             return Response({"courses": engine.rank_and_diversify(courses)})
-
+        
         prompt = f"""
         Act as a Smart Course Recommendation Engine.
         Find high-quality courses for these skills: {', '.join(skills)}.
-        
-        User Level: {user_mastery}/100 (0-30: beginner, 31-70: intermediate, 71-100: advanced).
+        User Level: {user_mastery}/100.
         
         Output EXACTLY valid JSON with "courses" array.
         Each course MUST include:
@@ -103,22 +97,25 @@ class CourseRecommendationView(views.APIView):
         - "url": Valid search URL
         - "level": "beginner", "intermediate", or "advanced"
         - "year": 2023, 2024, or 2025
+        - "skill": The name of the skill this course covers (exactly from the list above)
         - "description": 1 sentence value prop
-        
-        Return at least 3 courses per skill.
         """
         
         try:
-            model = genai.GenerativeModel('gemini-2.5-flash')
+            model = genai.GenerativeModel('gemini-3.1-flash-lite-preview')
             response = model.generate_content(prompt)
             import re
             text = response.text.strip()
             match = re.search(r'\{.*\}', text, re.DOTALL)
-            data = json.loads(match.group(0)) if match else {"courses": []}
+            if match: text = match.group(0)
+            elif "```json" in text: text = text.split("```json")[1].split("```")[0].strip()
             
-            # Apply weighted ranking engine
-            final_recommendations = engine.rank_and_diversify(data.get("courses", []))
+            data = json.loads(text) if text else {"courses": []}
             
-            return Response({"courses": final_recommendations})
+            for i, c in enumerate(data.get("courses", [])):
+                if 'skill' not in c:
+                    c['skill'] = skills[i % len(skills)] if skills else "General"
+            
+            return Response({"courses": engine.rank_and_diversify(data.get("courses", []))})
         except Exception as e:
             return Response({"error": str(e)}, status=500)

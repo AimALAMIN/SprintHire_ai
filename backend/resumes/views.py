@@ -62,7 +62,7 @@ class UploadResumeJDView(APIView):
             "overall_match_score": <int between 0 and 100>,
             "missing_skills": ["skill1", "skill2"],
             "strong_skills": ["skill1", "skill2"],
-            "partial_match": ["skill"1, "skill2"],
+            "partial_match": ["skill1", "skill2"],
             "resume_text": "Optionally return the parsed resume text for reference"
         }}
         

@@ -2,12 +2,14 @@ import json
 import os
 import PyPDF2
 import google.generativeai as genai
+import requests
+import re
 from django.core.files.storage import default_storage
 from django.core.files.base import ContentFile
 
 from rest_framework import generics, status, views
 from rest_framework.response import Response
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import IsAuthenticated, AllowAny
 from .models import CompanyProfile, Job, Application, ScheduledInterview
 from .serializers import CompanyProfileSerializer, JobSerializer, ApplicationSerializer, ScheduledInterviewSerializer
 
@@ -88,9 +90,25 @@ class CompanyJobApplicantsView(generics.ListAPIView):
 
 # ---------------- STUDENT/AI ENDPOINTS ----------------
 
+
 class PublicJobListView(generics.ListAPIView):
+    permission_classes = [AllowAny]
     serializer_class = JobSerializer
     queryset = Job.objects.filter(is_active=True).order_by('-created_at')
+
+def clean_json_response(text):
+    """Robustly extract JSON from AI response, handling markdown blocks and stray text."""
+    if not text: return "{}"
+    text = text.strip()
+    # Remove markdown code blocks if present
+    if text.startswith("```"):
+        # Match from the first { to the last }
+        match = re.search(r'\{.*\}', text, re.DOTALL)
+        if match: return match.group(0)
+    # If no markdown, still try to find the first { and last }
+    match = re.search(r'\{.*\}', text, re.DOTALL)
+    if match: return match.group(0)
+    return text
 
 class ExtractSkillsView(views.APIView):
     permission_classes = [IsAuthenticated]
@@ -99,93 +117,139 @@ class ExtractSkillsView(views.APIView):
         try:
             profile = request.user.student_profile
             resume_text = profile.resume_text
+            print(f"[ExtractSkills] Profile resume_text length: {len(resume_text) if resume_text else 0}")
             if not resume_text:
-                raise Exception
-        except Exception:
-            return Response({"error": "No resume found. Please upload it in the Resume Portal first."}, status=status.HTTP_400_BAD_REQUEST)
+                return Response({"error": "No resume text found in your profile. Please upload a resume first."}, status=400)
 
-        if profile.resume_skills:
-            return Response({"skills": profile.resume_skills})
+            prompt = f"""
+            Analyze this resume and output a structured JSON response with:
+            1. "skills": A clean list of technical skills (languages, frameworks, tools).
+            2. "suggested_roles": A list of 3 professional job titles this person is qualified for (e.g. "Backend Developer", "React Engineer").
+            3. "experience_level": One of "Junior", "Mid", "Senior".
 
-        if not api_key:
-            return Response({"error": "API Key not set"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
-
-        prompt = f"""
-        Extract a comprehensive list of technical and soft skills from the following resume.
-        Output ONLY a JSON array of strings. Do not include markdown formatting or backticks.
-        Example: ["React", "Python", "Communication"]
-        
-        Resume: {resume_text}
-        """
-        try:
+            Resume: {resume_text[:4000]}
+            """
             model = genai.GenerativeModel('gemini-3.1-flash-lite-preview')
             response = model.generate_content(prompt)
             
-            import re
-            text = response.text.strip()
-            # Extract JSON array robustly
-            match = re.search(r'\[.*\]', text, re.DOTALL)
-            if match:
-                text = match.group(0)
-            else:
-                text = "[]"
-            
-            skills = json.loads(text)
-            profile.resume_skills = skills
+            if not response.text:
+                return Response({"error": "AI response was blocked or empty"}, status=500)
+
+            clean_json = clean_json_response(response.text)
+            result = json.loads(clean_json)
+            profile.resume_skills = result.get('skills', [])
             profile.save()
-            return Response({"skills": skills})
+            return Response(result)
         except Exception as e:
+            print(f"[ExtractSkills] Error: {e}")
             return Response({"error": str(e)}, status=500)
+
+def clean_html(raw_html):
+    if not raw_html: return ""
+    cleanr = re.compile('<.*?>|&([a-z0-9]+|#[0-9]{1,6}|#x[0-9a-f]{1,6});')
+    cleantext = re.sub(cleanr, ' ', raw_html)
+    return ' '.join(cleantext.split())
 
 class MatchJobsView(views.APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request, *args, **kwargs):
         user_skills = request.data.get('skills', [])
+        suggested_roles = request.data.get('suggested_roles', [])
+        
         if not user_skills:
-            return Response({"error": "No skills provided"}, status=status.HTTP_400_BAD_REQUEST)
+            try:
+                profile = request.user.student_profile
+                user_skills = profile.resume_skills or []
+            except: pass
 
-        jobs = Job.objects.filter(is_active=True)
+        if not user_skills and not suggested_roles:
+            return Response({"error": "No profile data found. Please analyze your resume first."}, status=400)
+
+        user_skills_lower = [str(s).lower().strip() for s in user_skills]
         matched_jobs = []
+        seen_job_keys = set()
 
-        user_skills_set = set(str(s).lower() for s in user_skills)
-
-        for job in jobs:
-            req_skills = job.required_skills
-            if not req_skills:
-                continue
-
-            req_skills_set = set(str(s).lower() for s in req_skills)
-            intersection = user_skills_set.intersection(req_skills_set)
-            
-            if len(req_skills_set) > 0:
-                match_percentage = int((len(intersection) / len(req_skills_set)) * 100)
-            else:
-                match_percentage = 0
-            
-            if match_percentage > 0:
-                serializer = JobSerializer(job)
-                data = serializer.data
-                data['match_percentage'] = match_percentage
-                matched_jobs.append(data)
-
-        matched_jobs.sort(key=lambda x: x['match_percentage'], reverse=True)
+        # Build comprehensive search queries focusing on India
+        search_queries = []
+        if suggested_roles:
+            for role in suggested_roles[:3]:
+                # Prioritize India-specific searches
+                search_queries.append(f"{role} India")
+        headers = {'User-Agent': 'Mozilla/5.0 SprintHire/1.0'}
         
-        # New filtering logic: if there are jobs with >= 50% match, only show those.
-        # Otherwise, show the top matches (up to 30) to ensure the user sees something.
-        high_quality_matches = [j for j in matched_jobs if j.get('match_percentage') >= 50]
-        
-        if high_quality_matches:
-            return Response(high_quality_matches)
-        
-        if matched_jobs:
-            return Response(matched_jobs[:30])
+        # 1. Source: Remotive (Global + India)
+        for query in search_queries[:6]:
+            if len(matched_jobs) >= 25: break
+            try:
+                res = requests.get("https://remotive.com/api/remote-jobs", params={"search": query, "limit": 10}, headers=headers, timeout=5)
+                if res.status_code == 200:
+                    for rj in res.json().get('jobs', []):
+                        title = rj.get('title')
+                        comp_name = rj.get('company_name', 'External')
+                        if (title, comp_name) in seen_job_keys: continue
+                        
+                        r_tags = [str(t).lower() for t in (rj.get('tags', []) or [])]
+                        m_tags = sum(1 for us in user_skills_lower if any(us in rt for rt in r_tags))
+                        m_title = sum(1 for us in user_skills_lower if us in title.lower())
+                        
+                        score = (m_title * 45) + (m_tags * 15)
+                        if "india" in title.lower() or "india" in rj.get('candidate_required_location', '').lower():
+                            score += 30 # Boost Indian jobs
+                        
+                        percentage = min(98, max(40 if (m_title or m_tags) else 0, score))
+                        if percentage >= 35:
+                            from django.contrib.auth.models import User
+                            hr_user, _ = User.objects.get_or_create(username='remote_hr')
+                            company, _ = CompanyProfile.objects.get_or_create(name=comp_name, defaults={'user': hr_user})
+                            job_obj, _ = Job.objects.get_or_create(company=company, title=title, defaults={
+                                'description': clean_html(rj.get('description', ''))[:2000],
+                                'location': rj.get('candidate_required_location', 'Remote'),
+                                'required_skills': rj.get('tags', [])
+                            })
+                            d = JobSerializer(job_obj).data
+                            d['match_percentage'] = percentage
+                            matched_jobs.append(d)
+                            seen_job_keys.add((title, comp_name))
+            except: pass
 
-        # Fallback: if no matches at all, show the latest 10 jobs to ensure the UI isn't empty
-        fallback_jobs = Job.objects.filter(is_active=True).order_by('-created_at')[:10]
-        serializer = JobSerializer(fallback_jobs, many=True)
-        return Response(serializer.data)
+        # 2. Source: Arbeitnow (Tech Focus)
+        try:
+            res = requests.get("https://www.arbeitnow.com/api/job-board-api", timeout=5)
+            if res.status_code == 200:
+                for aj in res.json().get('data', [])[:20]:
+                    title = aj.get('title')
+                    comp_name = aj.get('company_name')
+                    if (title, comp_name) in seen_job_keys: continue
+                    
+                    m_title = sum(1 for us in user_skills_lower if us in title.lower())
+                    if m_title > 0:
+                        from django.contrib.auth.models import User
+                        hr_user, _ = User.objects.get_or_create(username='remote_hr')
+                        company, _ = CompanyProfile.objects.get_or_create(name=comp_name, defaults={'user': hr_user})
+                        job_obj, _ = Job.objects.get_or_create(company=company, title=title, defaults={
+                            'description': clean_html(aj.get('description', ''))[:2000],
+                            'location': aj.get('location', 'Remote'),
+                            'required_skills': aj.get('tags', [])
+                        })
+                        d = JobSerializer(job_obj).data
+                        d['match_percentage'] = min(95, m_title * 50)
+                        matched_jobs.append(d)
+                        seen_job_keys.add((title, comp_name))
+        except: pass
 
+        # 3. Local matches fallback
+        local_jobs = Job.objects.filter(is_active=True).order_by('-created_at')[:30]
+        for lj in local_jobs:
+            if (lj.title, lj.company.name) in seen_job_keys: continue
+            m_title = sum(1 for us in user_skills_lower if us in lj.title.lower())
+            if m_title > 0:
+                d = JobSerializer(lj).data
+                d['match_percentage'] = min(90, m_title * 40)
+                matched_jobs.append(d)
+
+        matched_jobs.sort(key=lambda x: (x.get('match_percentage', 0), x.get('created_at', '')), reverse=True)
+        return Response(matched_jobs[:40])
 
 class ScheduledInterviewListCreateView(generics.ListCreateAPIView):
     serializer_class = ScheduledInterviewSerializer
@@ -275,15 +339,19 @@ class GenerateNextQuestionView(views.APIView):
         try:
             model = genai.GenerativeModel('gemini-3.1-flash-lite-preview')
             response = model.generate_content(prompt)
-            next_step = response.text.strip()
             
-            # Basic cleanup in case GenAI returns labels
-            if next_step.startswith("[AI Recruiter]:"):
-                next_step = next_step.replace("[AI Recruiter]:", "").strip()
+            if not response.text:
+                next_step = "I see. Can you tell me more about your experience with technical problem solving?"
+            else:
+                next_step = response.text.strip()
+                # Clean up potential AI labels
+                if next_step.startswith("[AI Recruiter]:"):
+                    next_step = next_step.replace("[AI Recruiter]:", "").strip()
             
             return Response({"next_question": next_step})
         except Exception as e:
-            return Response({"error": str(e)}, status=500)
+            print(f"[Interview] Error: {e}")
+            return Response({"next_question": "That's interesting. Can you elaborate on that?"})
 
 class AIInterviewEvaluationView(views.APIView):
     permission_classes = [IsAuthenticated]
@@ -345,21 +413,17 @@ class AIInterviewEvaluationView(views.APIView):
         }}
         """
         try:
-            model = genai.GenerativeModel('gemini-2.5-flash')
+            model = genai.GenerativeModel('gemini-3.1-flash-lite-preview')
             response = model.generate_content(prompt)
             
-            import re
-            text = response.text.strip()
-            # Extract JSON object robustly
-            match = re.search(r'\{.*\}', text, re.DOTALL)
-            if match:
-                text = match.group(0)
-            else:
-                text = "{}"
-            
+            if not response.text:
+                return Response({"error": "AI evaluation blocked"}, status=500)
+
+            text = clean_json_response(response.text)
             evaluation = json.loads(text)
             return Response(evaluation)
         except Exception as e:
+            print(f"[Eval] Error: {e}")
             return Response({"error": str(e)}, status=500)
 
 class AICombinedEvaluationView(views.APIView):
@@ -403,15 +467,26 @@ class AICombinedEvaluationView(views.APIView):
         }}
         """
         try:
-            model = genai.GenerativeModel('gemini-2.5-flash')
+            model = genai.GenerativeModel('gemini-3.1-flash-lite-preview')
             response = model.generate_content(prompt)
-            import re
-            text = response.text.strip()
-            match = re.search(r'\{.*\}', text, re.DOTALL)
-            if match: text = match.group(0)
-            else: text = "{}"
-            return Response(json.loads(text))
+            
+            if not response.text:
+                return Response({"error": "Combined evaluation blocked"}, status=500)
+
+            text = clean_json_response(response.text)
+            evaluation = json.loads(text)
+            
+            # Find and update application if exists
+            app = Application.objects.filter(job=job, user=request.user).first()
+            if app:
+                app.interview_score = evaluation.get('overall_interview_score', 0)
+                app.interview_feedback = json.dumps(evaluation)
+                app.status = 'reviewed'
+                app.save()
+
+            return Response(evaluation)
         except Exception as e:
+            print(f"[CombinedEval] Error: {e}")
             return Response({"error": str(e)}, status=500)
 
 class ApplyJobView(generics.CreateAPIView):
@@ -548,3 +623,53 @@ class CodingChallengeView(views.APIView):
             "hidden_test_cases": challenge.hidden_test_cases,
             "starterCode": challenge.starter_code
         }, status=200)
+
+class AptitudeAssessmentView(views.APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, *args, **kwargs):
+        from .models import AptitudeQuestion
+        import random
+        
+        # Fetch 5 random questions
+        questions = list(AptitudeQuestion.objects.all())
+        if not questions:
+            return Response({"error": "No aptitude questions found"}, status=404)
+        
+        sample_size = min(len(questions), 5)
+        selected = random.sample(questions, sample_size)
+        
+        data = [{
+            "id": q.id,
+            "question": q.question_text,
+            "options": [q.option_a, q.option_b, q.option_c, q.option_d],
+            "category": q.category
+        } for q in selected]
+        
+        return Response({"questions": data})
+
+    def post(self, request, *args, **kwargs):
+        # Evaluation logic if needed, or just return result
+        answers = request.data.get('answers', {})
+        from .models import AptitudeQuestion
+        
+        score = 0
+        total = len(answers)
+        
+        for q_id, user_opt in answers.items():
+            try:
+                q = AptitudeQuestion.objects.get(id=q_id)
+                # Map A/B/C/D to 0/1/2/3
+                correct_idx = ord(q.correct_option) - 65
+                if int(user_opt) == correct_idx:
+                    score += 1
+            except:
+                pass
+        
+        percentage = (score / total * 100) if total > 0 else 0
+        return Response({
+            "score": score,
+            "total": total,
+            "percentage": percentage,
+            "status": "passed" if percentage >= 60 else "failed"
+        })

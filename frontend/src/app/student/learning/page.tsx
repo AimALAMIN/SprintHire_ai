@@ -18,7 +18,8 @@ import {
     CheckCircle2,
     XCircle,
     Info,
-    Loader2
+    Loader2,
+    Trash2
 } from "lucide-react";
 
 export default function LearningProgressPage() {
@@ -49,10 +50,10 @@ export default function LearningProgressPage() {
         if (!token) return;
 
         try {
-            const rmRes = await fetch("http://localhost:8000/api/learning/roadmaps/", {
+            const rmRes = await fetch("http://localhost:8000/api/jobs/learning/roadmaps/", {
                 headers: { "Authorization": `Bearer ${token}` }
             });
-            const prRes = await fetch("http://localhost:8000/api/learning/progress/", {
+            const prRes = await fetch("http://localhost:8000/api/jobs/learning/progress/", {
                 headers: { "Authorization": `Bearer ${token}` }
             });
             if (rmRes.ok) {
@@ -82,7 +83,7 @@ export default function LearningProgressPage() {
         setGenerating(true);
         const { data: { session } } = await supabase.auth.getSession();
         try {
-            const res = await fetch("http://localhost:8000/api/learning/roadmaps/", {
+            const res = await fetch("http://localhost:8000/api/jobs/learning/roadmaps/", {
                 method: "POST",
                 headers: { 
                     "Content-Type": "application/json",
@@ -118,7 +119,7 @@ export default function LearningProgressPage() {
 
         const { data: { session } } = await supabase.auth.getSession();
         try {
-            const res = await fetch("http://localhost:8000/api/learning/verify/quiz/", {
+            const res = await fetch("http://localhost:8000/api/jobs/learning/verify/quiz/", {
                 method: "POST",
                 headers: { 
                     "Content-Type": "application/json",
@@ -145,6 +146,69 @@ export default function LearningProgressPage() {
         }
     };
 
+    const handleDeleteRoadmap = async (id: number) => {
+        if (!confirm("Are you sure you want to delete this roadmap?")) return;
+        
+        const { data: { session } } = await supabase.auth.getSession();
+        try {
+            const res = await fetch(`http://localhost:8000/api/jobs/learning/roadmaps/${id}/`, {
+                method: "DELETE",
+                headers: { 
+                    "Authorization": `Bearer ${session?.access_token}` 
+                }
+            });
+            if (res.ok) {
+                await fetchData();
+            }
+        } catch (err) {
+            console.error(err);
+        }
+    };
+
+    const handleUpdateNodeStatus = async (roadmapId: number, nodeId: string, newStatus: string) => {
+        const { data: { session } } = await supabase.auth.getSession();
+        try {
+            const res = await fetch("http://localhost:8000/api/jobs/learning/roadmap/update-node/", {
+                method: "POST",
+                headers: { 
+                    "Content-Type": "application/json",
+                    "Authorization": `Bearer ${session?.access_token}` 
+                },
+                body: JSON.stringify({
+                    roadmap_id: roadmapId,
+                    node_id: nodeId,
+                    status: newStatus
+                })
+            });
+            if (res.ok) {
+                await fetchData();
+            }
+        } catch (err) {
+            console.error(err);
+        }
+    };
+
+    const handleTrackHours = async (skill: string) => {
+        const { data: { session } } = await supabase.auth.getSession();
+        try {
+            await fetch("http://localhost:8000/api/jobs/learning/progress/", {
+                method: "POST",
+                headers: { 
+                    "Content-Type": "application/json",
+                    "Authorization": `Bearer ${session?.access_token}` 
+                },
+                body: JSON.stringify({
+                    skill_name: skill,
+                    hours_added: 1,
+                    mastery_increase: 2
+                })
+            });
+            await fetchData();
+        } catch (err) {
+            console.error(err);
+        }
+    };
+
     const submitQuiz = async (answers: number[]) => {
         setQuizStep('result');
         setVerifying(true);
@@ -157,7 +221,7 @@ export default function LearningProgressPage() {
 
         const { data: { session } } = await supabase.auth.getSession();
         try {
-            const res = await fetch("http://localhost:8000/api/learning/verify/submit/", {
+            const res = await fetch("http://localhost:8000/api/jobs/learning/verify/submit/", {
                 method: "POST",
                 headers: { 
                     "Content-Type": "application/json",
@@ -325,7 +389,7 @@ export default function LearningProgressPage() {
                                                 value={targetRole}
                                                 onChange={e => setTargetRole(e.target.value)}
                                                 placeholder="e.g. Frontend Developer" 
-                                                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 font-medium"
+                                                className="w-full bg-white border border-slate-300 rounded-xl px-4 py-3 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 font-bold placeholder:text-slate-400"
                                             />
                                         </div>
                                         <div>
@@ -336,7 +400,7 @@ export default function LearningProgressPage() {
                                                 value={skillsTarget}
                                                 onChange={e => setSkillsTarget(e.target.value)}
                                                 placeholder="e.g. React, TypeScript, Next.js" 
-                                                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 font-medium"
+                                                className="w-full bg-white border border-slate-300 rounded-xl px-4 py-3 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 font-bold placeholder:text-slate-400"
                                             />
                                         </div>
                                         <div className="flex gap-3 justify-end pt-2">
@@ -382,12 +446,21 @@ export default function LearningProgressPage() {
                                     {roadmaps.map((rm) => (
                                         <div key={rm.id} className="bg-white border border-slate-200 rounded-3xl shadow-sm overflow-hidden">
                                             <div className="bg-indigo-900 px-6 py-5 flex items-center justify-between">
-                                                <div>
+                                                <div className="flex-1">
                                                     <p className="text-indigo-200 text-[10px] font-black uppercase tracking-widest mb-1">Target Role: {rm.target_role}</p>
-                                                    <h3 className="text-xl font-black text-white">{rm.title}</h3>
+                                                    <h3 className="text-xl font-black text-white tracking-tight">{rm.title}</h3>
                                                 </div>
-                                                <div className="w-12 h-12 rounded-full bg-indigo-800 flex items-center justify-center border border-indigo-700/50 shadow-inner">
-                                                    <BookOpen className="w-6 h-6 text-indigo-300" />
+                                                <div className="flex items-center gap-3">
+                                                    <button 
+                                                       onClick={() => handleDeleteRoadmap(rm.id)}
+                                                       className="p-2 bg-white/10 hover:bg-rose-500/30 text-white/40 hover:text-rose-400 rounded-xl transition-all border border-white/10"
+                                                       title="Delete Roadmap"
+                                                    >
+                                                       <Trash2 className="w-4 h-4" />
+                                                    </button>
+                                                    <div className="w-12 h-12 rounded-full bg-indigo-800 flex items-center justify-center border border-indigo-700/50 shadow-inner">
+                                                        <BookOpen className="w-6 h-6 text-indigo-300" />
+                                                    </div>
                                                 </div>
                                             </div>
                                             
@@ -409,29 +482,49 @@ export default function LearningProgressPage() {
                                                                 node.status === 'in_progress' ? 'bg-indigo-500 shrink-0' : 'bg-slate-300'
                                                             } shadow-sm z-10 flex items-center justify-center mt-1`} />
                                                             
-                                                            <div className={`bg-slate-50 border ${node.status === 'in_progress' ? 'border-indigo-200' : 'border-slate-200'} rounded-2xl p-5 hover:shadow-md transition-shadow`}>
-                                                                <h4 className="text-lg font-bold text-slate-900 mb-2">{node.title}</h4>
-                                                                <p className="text-sm text-slate-600 mb-4 font-medium leading-relaxed">{node.description}</p>
-                                                                
-                                                                {node.courses && node.courses.length > 0 && (
-                                                                    <div className="flex flex-col gap-2">
-                                                                        <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">Curated Resources</p>
-                                                                        {node.courses.map((course: any, cidx: number) => (
-                                                                            <a key={cidx} href={course.url} target="_blank" rel="noopener noreferrer" 
-                                                                               className="group flex flex-col sm:flex-row sm:items-center gap-3 bg-white p-3 rounded-xl border border-slate-200 hover:border-indigo-300 hover:shadow-sm transition-all">
-                                                                                <div className="flex-1">
-                                                                                    <p className="text-xs font-bold text-slate-800 group-hover:text-indigo-600 transition-colors line-clamp-1">{course.title}</p>
-                                                                                </div>
-                                                                                <div className="flex items-center gap-2 sm:ml-auto">
-                                                                                    <span className="px-2 py-1 bg-slate-100 text-slate-500 rounded text-[9px] font-black uppercase">
-                                                                                        {course.platform}
-                                                                                    </span>
-                                                                                    <ChevronRight className="w-4 h-4 text-slate-300 group-hover:text-indigo-500 transition-colors" />
-                                                                                </div>
-                                                                            </a>
-                                                                        ))}
-                                                                    </div>
-                                                                )}
+                                                            <div className={`bg-slate-50 border ${node.status === 'in_progress' ? 'border-indigo-200' : node.status === 'completed' ? 'border-emerald-100 bg-emerald-50/20' : 'border-slate-200'} rounded-2xl p-5 hover:shadow-md transition-shadow relative`}>
+                                                                 <div className="flex justify-between items-start mb-2">
+                                                                     <h4 className="text-lg font-bold text-slate-900">{node.title}</h4>
+                                                                     <div className="flex gap-2">
+                                                                         {node.status !== 'completed' ? (
+                                                                             <button 
+                                                                                 onClick={() => handleUpdateNodeStatus(rm.id, node.id, 'completed')}
+                                                                                 className="text-[10px] font-black uppercase tracking-widest text-emerald-600 hover:text-emerald-700 bg-white px-3 py-1 rounded-lg border border-emerald-100 shadow-sm"
+                                                                             >
+                                                                                 Mark Complete
+                                                                             </button>
+                                                                         ) : (
+                                                                             <span className="flex items-center gap-1 text-[10px] font-black uppercase tracking-widest text-emerald-600">
+                                                                                 <CheckCircle2 className="w-3 h-3" /> Done
+                                                                             </span>
+                                                                         )}
+                                                                     </div>
+                                                                 </div>
+                                                                 <p className="text-sm text-slate-600 mb-4 font-medium leading-relaxed">{node.description}</p>
+                                                                 
+                                                                 {node.courses && node.courses.length > 0 && (
+                                                                     <div className="flex flex-col gap-2">
+                                                                         <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">Curated Resources</p>
+                                                                         {node.courses.map((course: any, cidx: number) => (
+                                                                             <div key={cidx} className="group flex flex-col sm:flex-row sm:items-center gap-3 bg-white p-3 rounded-xl border border-slate-200 hover:border-indigo-300 hover:shadow-sm transition-all">
+                                                                                 <div className="flex-1">
+                                                                                     <p className="text-xs font-bold text-slate-800 group-hover:text-indigo-600 transition-colors line-clamp-1">{course.title}</p>
+                                                                                 </div>
+                                                                                 <div className="flex items-center gap-2 sm:ml-auto">
+                                                                                     <button 
+                                                                                        onClick={() => handleTrackHours(node.skills[0] || 'General')}
+                                                                                        className="px-3 py-1 bg-indigo-50 text-indigo-600 rounded text-[9px] font-black uppercase border border-indigo-100 hover:bg-indigo-600 hover:text-white transition-all"
+                                                                                     >
+                                                                                        Start Learning
+                                                                                     </button>
+                                                                                     <a href={course.url} target="_blank" rel="noopener noreferrer" className="p-1.5 bg-slate-50 text-slate-400 hover:text-indigo-600 rounded-lg transition-colors">
+                                                                                        <ChevronRight className="w-4 h-4" />
+                                                                                     </a>
+                                                                                 </div>
+                                                                             </div>
+                                                                         ))}
+                                                                     </div>
+                                                                 )}
                                                             </div>
                                                         </div>
                                                     ))}
@@ -571,4 +664,3 @@ export default function LearningProgressPage() {
         </SidebarLayout>
     );
 }
-
