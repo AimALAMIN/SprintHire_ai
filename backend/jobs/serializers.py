@@ -13,7 +13,7 @@ class JobSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Job
-        fields = ['id', 'company', 'company_name', 'title', 'description', 'required_skills', 'location', 'is_active', 'created_at', 'updated_at']
+        fields = ['id', 'company', 'company_name', 'title', 'description', 'required_skills', 'location', 'application_link', 'contact_name', 'contact_email', 'is_active', 'created_at', 'updated_at']
         read_only_fields = ['company', 'created_at', 'updated_at']
 
 class ApplicationSerializer(serializers.ModelSerializer):

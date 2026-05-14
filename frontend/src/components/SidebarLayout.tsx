@@ -142,7 +142,7 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
                 <BarChart className="w-5 h-5" />
                 Learning & Progress
             </Link>
-            <Link
+            {/* <Link
                 href="/internships"
                 className={`px-4 py-3 rounded-xl text-sm font-semibold flex items-center gap-3 transition-colors ${isActive("/internships")
                     ? "bg-blue-50 text-blue-700"
@@ -151,7 +151,7 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
             >
                 <GraduationCap className="w-5 h-5" />
                 Internships
-            </Link>
+            </Link> */}
         </>
     );
 

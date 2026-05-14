@@ -53,7 +53,7 @@ export default function CompanySidebarLayout({ children }: { children: React.Rea
                     }`}
             >
                 <Building2 className="w-5 h-5" />
-                Company Info
+                Profile Info
             </Link>
 
             <Link
@@ -97,7 +97,7 @@ export default function CompanySidebarLayout({ children }: { children: React.Rea
                     </Link>
                 </div>
                 <div className="flex-1 overflow-y-auto py-6 px-4 space-y-2">
-                    <p className="px-4 text-xs font-bold text-slate-400 uppercase tracking-wider mb-2 mt-4 cursor-default">Company Portal</p>
+                    <p className="px-4 text-xs font-bold text-slate-400 uppercase tracking-wider mb-2 mt-4 cursor-default">Recruiter Portal</p>
                     <NavLinks />
                 </div>
             </aside>
@@ -122,7 +122,7 @@ export default function CompanySidebarLayout({ children }: { children: React.Rea
                             </button>
                         </div>
                         <div className="flex-1 overflow-y-auto py-4 px-4 space-y-2">
-                            <p className="px-4 text-xs font-bold text-slate-400 uppercase tracking-wider mb-2 mt-4 cursor-default">Company Portal</p>
+                            <p className="px-4 text-xs font-bold text-slate-400 uppercase tracking-wider mb-2 mt-4 cursor-default">Recruiter Portal</p>
                             <NavLinks />
                         </div>
                     </aside>
@@ -147,7 +147,7 @@ export default function CompanySidebarLayout({ children }: { children: React.Rea
                                 <Building2 className="w-5 h-5 text-slate-500" />
                             </div>
                             <div className="hidden sm:block text-left">
-                                <p className="text-sm font-semibold text-slate-700 leading-tight">Company HR</p>
+                                <p className="text-sm font-semibold text-slate-700 leading-tight">Recruiter HR</p>
                             </div>
                             <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform ${profileDropdownOpen ? 'rotate-180' : ''}`} />
                         </button>

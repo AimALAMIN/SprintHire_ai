@@ -1,8 +1,18 @@
-from rest_framework.decorators import api_view, permission_classes
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.decorators import api_view, permission_classes, parser_classes
+from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework.response import Response
-from .models import Profile
+from .models import Profile, EmailOTP
 from .serializers import ProfileSerializer
+import random
+from django.utils import timezone
+from datetime import timedelta
+from django.core.mail import send_mail
+from django.conf import settings
+import jwt
+from django.contrib.auth.models import User
+import requests
+import uuid
+import base64
 
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
@@ -12,7 +22,7 @@ def test_auth_view(request):
     """
     return Response({
         "message": "Authentication successful!",
-        "user": request.user.username,
+        "user": request.user.profile.full_name or request.user.username,
         "email": request.user.email
     })
 
@@ -38,6 +48,105 @@ def profile_view(request):
     elif request.method in ['POST', 'PUT']:
         serializer = ProfileSerializer(profile, data=request.data, partial=True)
         if serializer.is_valid():
-            serializer.save()
+            p = serializer.save()
+            # Also update Django User's first/last name for compatibility
+            if p.full_name:
+                parts = p.full_name.split(' ', 1)
+                request.user.first_name = parts[0]
+                request.user.last_name = parts[1] if len(parts) > 1 else ""
+                request.user.save()
             return Response(serializer.data)
         return Response(serializer.errors, status=400)
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def request_otp(request):
+    email = request.data.get('email')
+    if not email:
+        return Response({"error": "Email is required"}, status=400)
+    
+    otp = str(random.randint(100000, 999999))
+    expires_at = timezone.now() + timedelta(minutes=10)
+    
+    EmailOTP.objects.create(email=email, otp=otp, expires_at=expires_at)
+    
+    # Send email using Resend with fallback to Django send_mail
+    subject = f"{otp} is your SprintHire login code"
+    message = f"Your login code is {otp}. It expires in 10 minutes."
+    
+    try:
+        import resend
+        if settings.RESEND_API_KEY:
+            resend.api_key = settings.RESEND_API_KEY
+            resend.Emails.send({
+                "from": f"SprintHire <onboarding@resend.dev>", # Default sender for unverified domains
+                "to": [email],
+                "subject": subject,
+                "html": f"<strong>Your login code is {otp}</strong>. It expires in 10 minutes."
+            })
+            return Response({"message": "OTP sent successfully via Resend"})
+        else:
+            raise Exception("Resend API key not configured")
+    except Exception as e:
+        print(f"Resend failed: {str(e)}, falling back to SMTP")
+        try:
+            send_mail(
+                subject,
+                message,
+                settings.DEFAULT_FROM_EMAIL,
+                [email],
+                fail_silently=False,
+            )
+            return Response({"message": "OTP sent successfully via SMTP"})
+        except Exception as smtp_e:
+            return Response({"error": f"Failed to send email: {str(smtp_e)}"}, status=500)
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def verify_otp(request):
+    email = request.data.get('email')
+    otp = request.data.get('otp')
+    
+    if not email or not otp:
+        return Response({"error": "Email and OTP are required"}, status=400)
+    
+    otp_record = EmailOTP.objects.filter(
+        email=email, 
+        otp=otp, 
+        expires_at__gt=timezone.now()
+    ).last()
+    
+    if not otp_record:
+        return Response({"error": "Invalid or expired OTP"}, status=400)
+    
+    # OTP is valid, delete it
+    otp_record.delete()
+    
+    # 1. Generate a deterministic password for this user
+    import hashlib
+    user_password = hashlib.sha256(f"{email}{settings.SECRET_KEY}".encode()).hexdigest()
+    
+    # 2. Sync with Supabase via REST API
+    supabase_url = settings.SUPABASE_URL
+    supabase_key = settings.SUPABASE_KEY # service_role key
+    
+    auth_url = f"{supabase_url}/auth/v1/token?grant_type=password"
+    headers = {"apikey": supabase_key, "Content-Type": "application/json"}
+    login_res = requests.post(auth_url, json={"email": email, "password": user_password}, headers=headers)
+    
+    if login_res.status_code != 200:
+        # User might not exist, signup first
+        requests.post(f"{supabase_url}/auth/v1/signup", json={"email": email, "password": user_password}, headers=headers)
+        login_res = requests.post(auth_url, json={"email": email, "password": user_password}, headers=headers)
+            
+    if login_res.status_code == 200:
+        data = login_res.json()
+        User.objects.get_or_create(username=data['user']['id'], email=email)
+        return Response({
+            "session": {
+                "access_token": data['access_token'],
+                "refresh_token": data['refresh_token'],
+                "user": data['user']
+            }
+        })
+    return Response({"error": "Failed to sync session"}, status=500)

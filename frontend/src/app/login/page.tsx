@@ -70,11 +70,11 @@ export default function LoginPage() {
     setMessage(null);
 
     if (!isOtpSent) {
-      // Step 1: Send OTP
+      // Step 1: Send OTP via Supabase
       const { error } = await supabase.auth.signInWithOtp({ 
         email,
         options: {
-          shouldCreateUser: true, // This handles both login and signup
+          shouldCreateUser: true,
         }
       });
 
@@ -86,7 +86,7 @@ export default function LoginPage() {
       }
       setLoading(false);
     } else {
-      // Step 2: Verify OTP
+      // Step 2: Verify OTP via Supabase
       const { data, error } = await supabase.auth.verifyOtp({
         email,
         token: otp,
@@ -109,7 +109,10 @@ export default function LoginPage() {
     const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
-            redirectTo: `${window.location.origin}/student/profile`, // Defaulting to student for OAuth for now
+            redirectTo: `${window.location.origin}/student/profile`,
+            queryParams: {
+                prompt: 'select_account',
+            },
         }
     });
 

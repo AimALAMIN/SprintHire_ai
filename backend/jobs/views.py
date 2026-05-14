@@ -6,6 +6,9 @@ import requests
 import re
 from django.core.files.storage import default_storage
 from django.core.files.base import ContentFile
+from django.core.mail import send_mail
+from django.utils.html import strip_tags
+from django.conf import settings
 
 from rest_framework import generics, status, views
 from rest_framework.response import Response
@@ -94,7 +97,16 @@ class CompanyJobApplicantsView(generics.ListAPIView):
 class PublicJobListView(generics.ListAPIView):
     permission_classes = [AllowAny]
     serializer_class = JobSerializer
-    queryset = Job.objects.filter(is_active=True).order_by('-created_at')
+    
+    def get_queryset(self):
+        # Only show jobs that have been posted through the professional Recruiter Portal (must have a contact email)
+        return Job.objects.filter(
+            is_active=True
+        ).exclude(
+            contact_email=''
+        ).exclude(
+            contact_email__isnull=True
+        ).order_by('-created_at')
 
 def clean_json_response(text):
     """Robustly extract JSON from AI response, handling markdown blocks and stray text."""
@@ -259,7 +271,58 @@ class ScheduledInterviewListCreateView(generics.ListCreateAPIView):
         return ScheduledInterview.objects.filter(user=self.request.user).order_by('scheduled_time')
 
     def perform_create(self, serializer):
-        serializer.save(user=self.request.user)
+        interview = serializer.save(user=self.request.user)
+        
+        # Send confirmation email
+        user_email = self.request.user.email
+        if user_email:
+            # Send confirmation email using Resend with fallback to Django send_mail
+            subject = "Mock Interview Scheduled - SprintHire"
+            user_name = self.request.user.student_profile.user.username # Fallback if full_name not in profile
+            try:
+                full_name = self.request.user.student_profile.user.first_name or user_name
+            except:
+                full_name = user_name
+
+            html_content = f"""
+            <div style="font-family: sans-serif; max-width: 600px; margin: auto; padding: 20px; border: 1px solid #e2e8f0; rounded: 12px;">
+                <h2 style="color: #4f46e5;">Interview Scheduled!</h2>
+                <p>Hi {full_name},</p>
+                <p>Your mock interview has been scheduled successfully.</p>
+                <div style="background: #f8fafc; padding: 15px; border-radius: 8px; margin: 20px 0;">
+                    <p style="margin: 5px 0;"><strong>Time:</strong> {interview.scheduled_time.strftime('%Y-%m-%d %H:%M:%S')} UTC</p>
+                    <p style="margin: 5px 0;"><strong>Role:</strong> {interview.job.title if interview.job else 'Practice Session'}</p>
+                </div>
+                <p>Good luck with your preparation!</p>
+                <p>Best regards,<br><strong>SprintHire Team</strong></p>
+            </div>
+            """
+            
+            try:
+                import resend
+                if settings.RESEND_API_KEY:
+                    resend.api_key = settings.RESEND_API_KEY
+                    resend.Emails.send({
+                        "from": "SprintHire <onboarding@resend.dev>",
+                        "to": [user_email],
+                        "subject": subject,
+                        "html": html_content
+                    })
+                else:
+                    raise Exception("Resend API key not configured")
+            except Exception as e:
+                print(f"Resend interview confirmation failed: {str(e)}, falling back to SMTP")
+                try:
+                    send_mail(
+                        subject,
+                        strip_tags(html_content), # Plain text fallback
+                        settings.DEFAULT_FROM_EMAIL,
+                        [user_email],
+                        fail_silently=True,
+                        html_message=html_content
+                    )
+                except:
+                    pass
 
 class ScheduledInterviewDetailView(generics.RetrieveUpdateDestroyAPIView):
     serializer_class = ScheduledInterviewSerializer

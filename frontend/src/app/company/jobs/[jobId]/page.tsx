@@ -26,14 +26,14 @@ export default function JobApplicantsPage() {
 
         // Fetch Job Details
         if (!jobDetails) {
-          const jobRes = await fetch(`http://localhost:8000/api/company/jobs/${jobId}/`, {
+          const jobRes = await fetch(`http://127.0.0.1:8000/api/jobs/company/jobs/${jobId}/`, {
             headers: { "Authorization": `Bearer ${token}` }
           });
           if (jobRes.ok) setJobDetails(await jobRes.json());
         }
 
         // Fetch Applicants with score filter
-        const appRes = await fetch(`http://localhost:8000/api/company/jobs/${jobId}/applicants/?min_score=${scoreFilter}`, {
+        const appRes = await fetch(`http://127.0.0.1:8000/api/jobs/company/jobs/${jobId}/applicants/?min_score=${scoreFilter}`, {
           headers: { "Authorization": `Bearer ${token}` }
         });
         if (appRes.ok) {

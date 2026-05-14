@@ -17,6 +17,9 @@ class Job(models.Model):
     description = models.TextField()
     required_skills = models.JSONField(default=list, help_text="List of required skills")
     location = models.CharField(max_length=255, blank=True)
+    application_link = models.URLField(max_length=500, blank=True, null=True, help_text="Link to the external application form")
+    contact_name = models.CharField(max_length=255, blank=True, help_text="Hiring Manager / Recruiter Full Name")
+    contact_email = models.EmailField(blank=True, help_text="Hiring Manager / Recruiter Email")
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -168,6 +171,7 @@ class ScheduledInterview(models.Model):
     resume = models.ForeignKey(Resume, on_delete=models.SET_NULL, null=True, blank=True)
     scheduled_time = models.DateTimeField()
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='scheduled')
+    reminder_sent = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):
