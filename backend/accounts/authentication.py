@@ -7,10 +7,15 @@ from django.contrib.auth.models import User
 class SupabaseJWTAuthentication(authentication.BaseAuthentication):
     def authenticate(self, request):
         auth_header = request.headers.get('Authorization')
-        if not auth_header or not auth_header.startswith('Bearer '):
-            return None
+        token = None
+        
+        if auth_header and auth_header.startswith('Bearer '):
+            token = auth_header.split(' ')[1]
+        else:
+            token = request.GET.get('token')
 
-        token = auth_header.split(' ')[1]
+        if not token:
+            return None
 
         try:
             # Debug: Log the token header to see the algorithm
@@ -35,6 +40,10 @@ class SupabaseJWTAuthentication(authentication.BaseAuthentication):
                 # When secret is provided, try to verify signature
                 print(f"[JWT Debug] Attempting verification with alg: {alg}", flush=True)
                 try:
+                    # Supabase secrets are usually HS256. If the token says ES256, 
+                    # it often means the user is using a custom auth provider 
+                    # or there's a configuration mismatch.
+                    # We'll try to decode with the provided secret and algorithms.
                     payload = jwt.decode(
                         token,
                         secret,
@@ -42,8 +51,7 @@ class SupabaseJWTAuthentication(authentication.BaseAuthentication):
                         options={"verify_aud": False}
                     )
                 except (ValueError, TypeError, jwt.PyJWTError) as e:
-                    # If verification fails due to key format or signature mismatch,
-                    # log it and fallback IF DEBUG is True.
+                    # If verification fails (e.g. malformed PEM for ES256), log and fallback
                     print(f"[JWT Auth Warning] Verification failed ({type(e).__name__}: {str(e)}).", flush=True)
                     if settings.DEBUG:
                         print("[JWT Auth Warning] DEBUG=True, falling back to unverified payload.", flush=True)
@@ -52,7 +60,7 @@ class SupabaseJWTAuthentication(authentication.BaseAuthentication):
                             options={"verify_signature": False, "verify_aud": False, "verify_alg": False} 
                         )
                     else:
-                        raise e
+                        raise AuthenticationFailed(f'Invalid token signature: {str(e)}')
         except jwt.ExpiredSignatureError:
             print("[JWT Auth Error] Token expired", flush=True)
             raise AuthenticationFailed('Token has expired.')

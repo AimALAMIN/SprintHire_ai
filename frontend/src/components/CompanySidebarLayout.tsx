@@ -84,14 +84,14 @@ export default function CompanySidebarLayout({ children }: { children: React.Rea
         <div className="min-h-screen bg-slate-50 flex font-sans">
             {/* Desktop Sidebar */}
             <aside className="hidden md:flex flex-col w-72 bg-white border-r border-slate-200 fixed h-full z-40">
-                <div className="px-4 py-6 border-b border-slate-200">
+                <div className="px-2 py-6 border-b border-slate-200 flex justify-center">
                     <Link href="/" className="flex items-center">
                         <Image
                             src="/main-logo.png"
                             alt="SprintHire"
                             width={380}
                             height={120}
-                            className="h-auto w-auto max-h-20 object-contain"
+                            className="h-auto w-auto max-h-28 object-contain"
                             priority
                         />
                     </Link>
@@ -107,14 +107,14 @@ export default function CompanySidebarLayout({ children }: { children: React.Rea
                 <div className="md:hidden fixed inset-0 z-50 flex">
                     <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm" onClick={() => setMobileMenuOpen(false)}></div>
                     <aside className="relative w-72 max-w-[80%] bg-white h-full flex flex-col shadow-2xl">
-                        <div className="px-4 py-6 border-b border-slate-200 flex items-center justify-between">
+                        <div className="px-2 py-6 border-b border-slate-200 flex items-center justify-between">
                             <Link href="/" className="flex items-center">
                                 <Image
                                     src="/main-logo.png"
                                     alt="SprintHire"
                                     width={200}
                                     height={50}
-                                    className="h-auto w-auto max-h-16 object-contain"
+                                    className="h-auto w-auto max-h-20 object-contain"
                                 />
                             </Link>
                             <button onClick={() => setMobileMenuOpen(false)} className="p-2 text-slate-500">

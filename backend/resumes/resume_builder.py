@@ -11,10 +11,7 @@ from rest_framework import status
 from django.http import HttpResponse
 import google.generativeai as genai
 
-# Configure Gemini
-api_key = os.getenv("GEMINI_API_KEY")
-if api_key:
-    genai.configure(api_key=api_key)
+# Gemini is configured inside the view to ensure environment variables are loaded
 
 # Load LaTeX template
 TEMPLATE_PATH = os.path.join(os.path.dirname(__file__), 'resume_template.tex')
@@ -57,15 +54,8 @@ class GenerateResumeView(APIView):
         if not form_data:
             return Response({"error": "No form data provided"}, status=status.HTTP_400_BAD_REQUEST)
 
-        # Load the LaTeX template
-        try:
-            from jobs.models import StudentProfile
-            profile, _ = StudentProfile.objects.get_or_create(user=request.user)
-            profile.resume_text = json.dumps(form_data, indent=2)
-            profile.resume_skills = []  # Clear cached skills so it extracts new ones
-            profile.save()
-        except Exception as e:
-            print("Error saving generated resume text to StudentProfile:", e)
+        # No longer auto-saving to StudentProfile as requested.
+        # The frontend will now call a separate 'save' endpoint if the user chooses.
 
         try:
             with open(TEMPLATE_PATH, 'r', encoding='utf-8') as f:
@@ -73,8 +63,12 @@ class GenerateResumeView(APIView):
         except FileNotFoundError:
             return Response({"error": "LaTeX template not found"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
+        # 2. Call Gemini
+        api_key = os.getenv("GEMINI_API_KEY")
         if not api_key:
             return Response({"error": "Gemini API key not configured"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+        
+        genai.configure(api_key=api_key)
 
         # Build the prompt for Gemini
         prompt = f"""You are an expert LaTeX resume writer. I am giving you a LaTeX resume template with placeholders and a JSON object containing the user's data.
@@ -103,7 +97,7 @@ User Data (JSON):
 """
 
         try:
-            model = genai.GenerativeModel('gemini-2.5-flash')
+            model = genai.GenerativeModel('gemini-3.1-flash-lite-preview')
             response = model.generate_content(prompt)
 
             # Clean up response — strip any markdown fencing

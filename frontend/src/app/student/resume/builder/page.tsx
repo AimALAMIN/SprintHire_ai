@@ -3,8 +3,8 @@
 import { useState } from "react";
 import { supabase } from "@/lib/supabase";
 import {
-    FileEdit, Plus, Trash2, Download, AlertCircle, Loader2,
-    User, Briefcase, GraduationCap, Code, Award, FolderOpen
+    FileEdit, Plus, Trash2, Download, AlertCircle, CheckCircle2, Loader2,
+    User, Briefcase, GraduationCap, Code, Award, FolderOpen, Save
 } from "lucide-react";
 import SidebarLayout from "@/components/SidebarLayout";
 
@@ -80,6 +80,13 @@ export default function ResumeBuilderPage() {
 
     // State
     const [generating, setGenerating] = useState(false);
+    const [isSaving, setIsSaving] = useState(false);
+    const [toast, setToast] = useState<{ message: string; type: "success" | "error" } | null>(null);
+
+    const showToast = (message: string, type: "success" | "error" = "success") => {
+        setToast({ message, type });
+        setTimeout(() => setToast(null), 3000);
+    };
     const [error, setError] = useState<string | null>(null);
     const [latexCode, setLatexCode] = useState<string | null>(null);
 
@@ -201,7 +208,7 @@ export default function ResumeBuilderPage() {
         };
 
         try {
-            const response = await fetch("http://localhost:8000/api/resume/generate/", {
+            const response = await fetch("http://127.0.0.1:8000/api/resume/generate/", {
                 method: "POST",
                 headers: {
                     "Authorization": `Bearer ${token}`,
@@ -242,6 +249,65 @@ export default function ResumeBuilderPage() {
             setError(err.message || "Failed to generate resume.");
         } finally {
             setGenerating(false);
+        }
+    };
+
+    const handleSaveToProfile = async () => {
+        if (!fullName || !email) {
+            setError("Please fill in at least your name and email.");
+            return;
+        }
+        setError(null);
+        setIsSaving(true); // Use isSaving for this operation
+
+        const { data: { session } } = await supabase.auth.getSession();
+        const token = session?.access_token;
+
+        if (!token) {
+            setError("Authentication error. Please sign in again.");
+            setIsSaving(false);
+            return;
+        }
+
+        const formData = {
+            fullName, email, phone,
+            linkedinUrl, githubUrl, portfolioUrl,
+            summary, education, experience,
+            skills, projects, certifications
+        };
+
+        const resumeName = window.prompt("Enter a name for this resume:", `${fullName}'s Resume`) || "My Builder Resume";
+        if (resumeName === null) {
+            setIsSaving(false); // Reset saving state if user cancels
+            return;
+        }
+
+        try {
+            const response = await fetch("http://127.0.0.1:8000/api/resume/save-to-profile/", {
+                method: "POST",
+                headers: {
+                    "Authorization": `Bearer ${token}`,
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({
+                    name: resumeName,
+                    resume_json: formData,
+                    resume_text: latexCode || "" 
+                }),
+            });
+
+            if (!response.ok) {
+                const errData = await response.json().catch(() => ({}));
+                throw new Error(errData.error || `Server returned ${response.status}`);
+            }
+
+            showToast("Resume saved to profile successfully!");
+        } catch (err: any) {
+            console.error(err);
+            setError(err.message || "Failed to save resume profile.");
+            showToast("Failed to save resume to profile.", "error");
+        } finally {
+            setIsSaving(false);
         }
     };
 
@@ -623,27 +689,49 @@ export default function ResumeBuilderPage() {
                         </div>
                     )}
 
-                    {/* Generate Button */}
-                    <button
-                        onClick={handleGenerate}
-                        disabled={generating || !fullName || !email}
-                        className="w-full py-4 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 disabled:from-slate-200 disabled:to-slate-200 disabled:text-slate-400 text-white rounded-xl font-bold flex items-center justify-center gap-3 transition-all shadow-lg disabled:shadow-none tracking-wide text-base"
-                    >
-                        {generating ? (
-                            <>
+                    {/* Action Buttons */}
+                    <div className="flex flex-col sm:flex-row gap-4">
+                        <button
+                            onClick={handleSaveToProfile}
+                            disabled={isSaving || !fullName || !email}
+                            className="flex-1 py-4 bg-white border border-blue-600 text-blue-600 hover:bg-blue-50 disabled:border-slate-200 disabled:text-slate-400 rounded-xl font-bold flex items-center justify-center gap-3 transition-all shadow-sm disabled:shadow-none tracking-wide text-base"
+                        >
+                            {isSaving ? (
                                 <Loader2 className="w-5 h-5 animate-spin" />
-                                GENERATING YOUR RESUME...
-                            </>
-                        ) : (
-                            <>
-                                <Download className="w-5 h-5" />
-                                GENERATE & DOWNLOAD RESUME PDF
-                            </>
-                        )}
-                    </button>
+                            ) : (
+                                <Save className="w-5 h-5" />
+                            )}
+                            SAVE TO MY PROFILE
+                        </button>
+                        <button
+                            onClick={handleGenerate}
+                            disabled={generating || !fullName || !email}
+                            className="flex-[2] py-4 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 disabled:from-slate-200 disabled:to-slate-200 disabled:text-slate-400 text-white rounded-xl font-bold flex items-center justify-center gap-3 transition-all shadow-lg disabled:shadow-none tracking-wide text-base"
+                        >
+                            {generating ? (
+                                <>
+                                    <Loader2 className="w-5 h-5 animate-spin" />
+                                    GENERATING...
+                                </>
+                            ) : (
+                                <>
+                                    <Download className="w-5 h-5" />
+                                    GENERATE & DOWNLOAD PDF
+                                </>
+                            )}
+                        </button>
+                    </div>
 
                     <div className="pb-8" />
                 </div>
+
+                {/* Toast Notification */}
+                {toast && (
+                    <div className={`fixed bottom-8 right-8 px-6 py-4 rounded-xl shadow-2xl flex items-center gap-3 animate-in fade-in slide-in-from-bottom-4 duration-300 z-50 ${toast.type === 'success' ? 'bg-emerald-600 text-white' : 'bg-red-600 text-white'}`}>
+                        {toast.type === 'success' ? <CheckCircle2 className="w-5 h-5" /> : <AlertCircle className="w-5 h-5" />}
+                        <p className="font-bold text-sm tracking-wide">{toast.message}</p>
+                    </div>
+                )}
             </div>
         </SidebarLayout>
     );

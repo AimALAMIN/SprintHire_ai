@@ -33,7 +33,7 @@ export default function JobsPortal() {
 
             try {
                 // 1. Get user's skills
-                const skillsRes = await fetch("http://localhost:8000/api/jobs/extract-skills/", {
+                const skillsRes = await fetch("http://127.0.0.1:8000/api/jobs/extract-skills/", {
                     method: "POST",
                     headers: {
                         "Authorization": `Bearer ${session.access_token}`,
@@ -62,7 +62,7 @@ export default function JobsPortal() {
                 }
 
                 // 2. Fetch matched jobs
-                const matchRes = await fetch("http://localhost:8000/api/jobs/match/", {
+                const matchRes = await fetch("http://127.0.0.1:8000/api/jobs/match/", {
                     method: "POST",
                     headers: {
                         "Authorization": `Bearer ${session.access_token}`,

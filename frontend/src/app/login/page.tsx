@@ -7,27 +7,28 @@ import Image from "next/image";
 import { Mail, KeyRound, ArrowRight, Briefcase, GraduationCap } from "lucide-react";
 
 export default function LoginPage() {
-  const [mode, setMode] = useState<"login" | "signup">("login");
   const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
+  const [otp, setOtp] = useState("");
+  const [isOtpSent, setIsOtpSent] = useState(false);
   const [role, setRole] = useState<"student" | "company">("student");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const router = useRouter();
 
+  // Disabling auto-login redirect on mount as requested.
+  // The user should stay on the login page until they explicitly submit.
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      if (session) {
-        syncProfileAndRedirect(session.access_token, role);
-      }
-    });
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // supabase.auth.getSession().then(({ data: { session } }) => {
+    //   if (session) {
+    //     syncProfileAndRedirect(session.access_token, role);
+    //   }
+    // });
   }, []);
 
   const syncProfileAndRedirect = async (token: string, selectedRole: string) => {
     try {
-      const res = await fetch("http://localhost:8000/api/auth/profile/", {
+      const res = await fetch("http://127.0.0.1:8000/api/auth/profile/", {
         headers: { "Authorization": `Bearer ${token}` }
       });
       if (res.ok) {
@@ -35,7 +36,7 @@ export default function LoginPage() {
         
         // Always try to UPDATE their role based on what they just selected, 
         // to ensure it matches their intent on this login attempt.
-        const updateRes = await fetch("http://localhost:8000/api/auth/profile/", {
+        const updateRes = await fetch("http://127.0.0.1:8000/api/auth/profile/", {
           method: "PUT",
           headers: {
             "Authorization": `Bearer ${token}`,
@@ -68,37 +69,39 @@ export default function LoginPage() {
     setError(null);
     setMessage(null);
 
-    let authError = null;
-    let authData = null;
-
-    if (mode === "signup") {
-      const { data, error } = await supabase.auth.signUp({ 
-          email,
-          password
+    if (!isOtpSent) {
+      // Step 1: Send OTP
+      const { error } = await supabase.auth.signInWithOtp({ 
+        email,
+        options: {
+          shouldCreateUser: true, // This handles both login and signup
+        }
       });
-      authData = data;
-      authError = error;
-      
-      // If email confirmation is off, data.session will exist immediately
-      if (!error && !data.session) {
-          setMessage("Signup successful! Please check your email to verify your account (if email confirmation is required).");
-          setLoading(false);
-          return;
+
+      if (error) {
+        setError(error.message);
+      } else {
+        setIsOtpSent(true);
+        setMessage("A 6-digit login code has been sent to your email!");
       }
-    } else {
-      const { data, error } = await supabase.auth.signInWithPassword({ 
-          email,
-          password
-      });
-      authData = data;
-      authError = error;
-    }
-
-    if (authError) {
-      setError(authError.message);
       setLoading(false);
-    } else if (authData?.session) {
-      await syncProfileAndRedirect(authData.session.access_token, role);
+    } else {
+      // Step 2: Verify OTP
+      const { data, error } = await supabase.auth.verifyOtp({
+        email,
+        token: otp,
+        type: 'email'
+      });
+
+      if (error) {
+        setError(error.message);
+        setLoading(false);
+      } else if (data?.session) {
+        await syncProfileAndRedirect(data.session.access_token, role);
+      } else {
+        setError("Invalid code or session expired.");
+        setLoading(false);
+      }
     }
   };
 
@@ -134,7 +137,7 @@ export default function LoginPage() {
             Welcome to SprintHire
           </h1>
           <p className="text-sm text-slate-600 font-medium">
-             {mode === "login" ? "Sign in to your account" : "Create a new account"}
+             {isOtpSent ? "Enter the 6-digit code sent to your email" : "Sign in or create an account with your email"}
           </p>
         </div>
 
@@ -167,44 +170,54 @@ export default function LoginPage() {
           </div>
 
           <form onSubmit={handleAuth} className="space-y-5">
-            <div>
-              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">
-                Email Address
-              </label>
-              <div className="relative group">
-                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none transition-colors group-focus-within:text-blue-600 text-slate-400">
-                  <Mail className="h-5 w-5" />
+            {!isOtpSent ? (
+              <div>
+                <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">
+                  Email Address
+                </label>
+                <div className="relative group">
+                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none transition-colors group-focus-within:text-blue-600 text-slate-400">
+                    <Mail className="h-5 w-5" />
+                  </div>
+                  <input
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    className="block w-full pl-11 pr-4 py-3 border border-slate-300 rounded-xl bg-slate-50 text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white transition-all sm:text-sm font-medium"
+                    placeholder="name@company.com"
+                    required
+                  />
                 </div>
-                <input
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="block w-full pl-11 pr-4 py-3 border border-slate-300 rounded-xl bg-slate-50 text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white transition-all sm:text-sm font-medium"
-                  placeholder="name@company.com"
-                  required
-                />
               </div>
-            </div>
+            ) : (
+              <div>
+                <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">
+                  6-Digit Verification Code
+                </label>
+                <div className="relative group">
+                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none transition-colors group-focus-within:text-blue-600 text-slate-400">
+                    <KeyRound className="h-5 w-5" />
+                  </div>
+                  <input
+                    type="text"
+                    value={otp}
+                    onChange={(e) => setOtp(e.target.value)}
+                    className="block w-full pl-11 pr-4 py-3 border border-slate-300 rounded-xl bg-slate-50 text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white transition-all sm:text-sm font-medium tracking-[0.5em] text-center"
+                    placeholder="000000"
+                    required
+                    maxLength={6}
+                  />
+                </div>
+                <button 
+                  type="button"
+                  onClick={() => setIsOtpSent(false)}
+                  className="mt-2 text-xs font-bold text-blue-600 hover:text-blue-700 transition-colors"
+                >
+                  Change Email
+                </button>
+              </div>
+            )}
 
-            <div>
-              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">
-                Password
-              </label>
-              <div className="relative group">
-                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none transition-colors group-focus-within:text-blue-600 text-slate-400">
-                  <KeyRound className="h-5 w-5" />
-                </div>
-                <input
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="block w-full pl-11 pr-4 py-3 border border-slate-300 rounded-xl bg-slate-50 text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white transition-all sm:text-sm font-medium"
-                  placeholder="••••••••"
-                  required
-                  minLength={6}
-                />
-              </div>
-            </div>
 
             {error && (
               <div className="p-3 bg-red-50 border border-red-200 rounded-xl flex items-center gap-3">
@@ -225,26 +238,13 @@ export default function LoginPage() {
               disabled={loading}
               className="w-full flex justify-center items-center space-x-2 py-3 px-4 border border-transparent rounded-xl text-sm font-bold text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-600 transition-all disabled:opacity-50 disabled:cursor-not-allowed group shadow-sm hover:shadow mt-2"
             >
-              <span>{loading ? "Processing..." : mode === "login" ? `Login as ${role === 'student' ? 'Student' : 'Company'}` : `Sign Up as ${role === 'student' ? 'Student' : 'Company'}`}</span>
+              <span>{loading ? "Processing..." : !isOtpSent ? "Get Login Code" : "Verify & Login"}</span>
               {!loading && (
                 <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
               )}
             </button>
           </form>
 
-          <div className="mt-6 text-center">
-             <button
-                 type="button"
-                 onClick={() => {
-                     setMode(mode === "login" ? "signup" : "login");
-                     setError(null);
-                     setMessage(null);
-                 }}
-                 className="text-sm font-bold text-slate-500 hover:text-blue-600 transition-colors"
-             >
-                 {mode === "login" ? "Don't have an account? Sign Up" : "Already have an account? Login"}
-             </button>
-          </div>
 
           <div className="mt-8">
             <div className="relative">

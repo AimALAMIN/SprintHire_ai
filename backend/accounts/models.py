@@ -16,6 +16,7 @@ class Profile(models.Model):
     github_url = models.URLField(blank=True)
     portfolio_url = models.URLField(blank=True)
     bio = models.TextField(blank=True)
+    profile_photo = models.ImageField(upload_to='profiles/', null=True, blank=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     def __str__(self):

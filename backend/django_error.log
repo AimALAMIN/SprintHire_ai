@@ -1,0 +1,18 @@
+Internal Server Error: /api/jobs/extract-skills/
+"POST /api/jobs/extract-skills/ HTTP/1.1" 500 953
+Internal Server Error: /api/resume/upload/
+"POST /api/resume/upload/ HTTP/1.1" 500 970
+Internal Server Error: /api/jobs/extract-skills/
+"POST /api/jobs/extract-skills/ HTTP/1.1" 500 953
+Internal Server Error: /api/resume/upload/
+"POST /api/resume/upload/ HTTP/1.1" 500 971
+Internal Server Error: /api/jobs/extract-skills/
+"POST /api/jobs/extract-skills/ HTTP/1.1" 500 953
+Internal Server Error: /api/jobs/extract-skills/
+"POST /api/jobs/extract-skills/ HTTP/1.1" 500 953
+Internal Server Error: /api/jobs/extract-skills/
+"POST /api/jobs/extract-skills/ HTTP/1.1" 500 953
+Internal Server Error: /api/jobs/extract-skills/
+"POST /api/jobs/extract-skills/ HTTP/1.1" 500 952
+Internal Server Error: /api/resume/upload/
+"POST /api/resume/upload/ HTTP/1.1" 500 297

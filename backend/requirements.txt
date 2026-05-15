@@ -6,3 +6,4 @@ PyJWT
 PyPDF2
 google-generativeai
 requests
+Pillow
