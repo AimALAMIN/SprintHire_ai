@@ -5,12 +5,13 @@ import { supabase } from "@/lib/supabase";
 import { apiUrl } from "@/lib/api";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
-import { User, Lock, ArrowRight, Briefcase, GraduationCap, Loader2, CheckCircle2 } from "lucide-react";
+import { User, Lock, ArrowRight, Briefcase, GraduationCap, Loader2, CheckCircle2, Eye, EyeOff } from "lucide-react";
 
 export default function LoginPage() {
   const [authMode, setAuthMode] = useState<"signin" | "signup">("signin");
   const [usernameOrEmail, setUsernameOrEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [role, setRole] = useState<"student" | "company">("student");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -310,14 +311,27 @@ export default function LoginPage() {
                   <Lock className="h-4 w-4" />
                 </div>
                 <input
-                  type="password"
+                  type={showPassword ? "text" : "password"}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="block w-full pl-10 pr-4 py-2.5 border border-slate-300 rounded-xl bg-slate-50 text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white transition-all text-sm font-medium"
+                  className="block w-full pl-10 pr-11 py-2.5 border border-slate-300 rounded-xl bg-slate-50 text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white transition-all text-sm font-medium"
                   placeholder="••••••••"
                   required
                   autoComplete={authMode === "signin" ? "current-password" : "new-password"}
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-slate-600 focus:outline-none cursor-pointer"
+                  tabIndex={-1}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                >
+                  {showPassword ? (
+                    <EyeOff className="h-4 w-4" />
+                  ) : (
+                    <Eye className="h-4 w-4" />
+                  )}
+                </button>
               </div>
             </div>
 
