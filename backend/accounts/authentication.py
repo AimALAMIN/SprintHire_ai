@@ -33,16 +33,14 @@ class SupabaseJWTAuthentication(authentication.BaseAuthentication):
             header = jwt.get_unverified_header(token)
             alg = header.get('alg', 'HS256')
             secret = getattr(settings, 'SUPABASE_JWT_SECRET', None)
+            if secret:
+                secret = secret.strip().strip('"\'')
             is_placeholder = not secret or secret == 'your-supabase-jwt-secret-here'
 
-            if is_placeholder:
-                # Fallback to unverified for local dev when secret is not provided
-                payload = jwt.decode(
-                    token,
-                    options={"verify_signature": False, "verify_aud": False, "verify_alg": False} 
-                )
-            elif alg in ['ES256', 'RS256', 'EdDSA']:
-                # Supabase uses asymmetric signing (ES256/RS256) with JWKS endpoint
+            payload = None
+
+            # 1. Try Asymmetric JWKS (ES256, RS256, EdDSA)
+            if alg in ['ES256', 'RS256', 'EdDSA']:
                 try:
                     jwks_client = get_jwks_client()
                     if jwks_client:
@@ -53,33 +51,55 @@ class SupabaseJWTAuthentication(authentication.BaseAuthentication):
                             algorithms=[alg],
                             options={"verify_aud": False}
                         )
-                    else:
-                        raise ValueError("SUPABASE_URL is required for JWKS verification")
                 except Exception as jwks_err:
-                    if settings.DEBUG:
-                        payload = jwt.decode(
-                            token,
-                            options={"verify_signature": False, "verify_aud": False, "verify_alg": False} 
-                        )
-                    else:
-                        raise AuthenticationFailed(f'Asymmetric token verification failed: {str(jwks_err)}')
-            else:
-                # Symmetric HS256 verification using SUPABASE_JWT_SECRET
+                    print(f"[SupabaseJWTAuth] JWKS verification error for alg={alg}: {jwks_err}")
+
+            # 2. Try Symmetric HMAC (HS256)
+            if payload is None and not is_placeholder and secret:
                 try:
                     payload = jwt.decode(
                         token,
                         secret,
-                        algorithms=["HS256"],
+                        algorithms=["HS256", "HS384", "HS512"],
                         options={"verify_aud": False}
                     )
                 except Exception as hs_err:
-                    if settings.DEBUG:
-                        payload = jwt.decode(
-                            token,
-                            options={"verify_signature": False, "verify_aud": False, "verify_alg": False} 
+                    print(f"[SupabaseJWTAuth] HS256 secret verification error: {hs_err}")
+
+            # 3. Fallback: Verify directly with Supabase /auth/v1/user endpoint
+            if payload is None:
+                supabase_url = getattr(settings, 'SUPABASE_URL', '')
+                supabase_key = getattr(settings, 'SUPABASE_KEY', '')
+                if supabase_url and supabase_key:
+                    try:
+                        import requests
+                        user_res = requests.get(
+                            f"{supabase_url.rstrip('/')}/auth/v1/user",
+                            headers={
+                                "Authorization": f"Bearer {token}",
+                                "apikey": supabase_key
+                            },
+                            timeout=5
                         )
-                    else:
-                        raise AuthenticationFailed(f'HS256 token verification failed: {str(hs_err)}')
+                        if user_res.status_code == 200:
+                            user_data = user_res.json()
+                            payload = {
+                                'sub': user_data.get('id'),
+                                'email': user_data.get('email', '')
+                            }
+                    except Exception as rest_err:
+                        print(f"[SupabaseJWTAuth] Supabase REST auth fallback error: {rest_err}")
+
+            # 4. Fallback for Local Dev or Placeholder
+            if payload is None and (is_placeholder or settings.DEBUG):
+                payload = jwt.decode(
+                    token,
+                    options={"verify_signature": False, "verify_aud": False, "verify_alg": False} 
+                )
+
+            if payload is None:
+                raise AuthenticationFailed('Invalid or unverified token.')
+
         except jwt.ExpiredSignatureError:
             raise AuthenticationFailed('Token has expired.')
         except AuthenticationFailed:
