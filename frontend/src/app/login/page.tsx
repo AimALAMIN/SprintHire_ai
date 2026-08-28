@@ -25,36 +25,39 @@ export default function LoginPage() {
     return `${trimmed}@sprinthire.com`;
   };
 
-  const syncProfileAndRedirect = async (token: string, selectedRole: string) => {
+  const syncProfileAndRedirect = async (token: string, selectedRole: string, emailStr?: string) => {
     try {
-      const res = await fetch(apiUrl("/api/auth/profile/"), {
-        headers: { "Authorization": `Bearer ${token}` }
-      });
-      
-      let profile = res.ok ? await res.json() : null;
-
-      // Update role based on selection
-      const updateRes = await fetch(apiUrl("/api/auth/profile/"), {
-        method: "PUT",
-        headers: {
-          "Authorization": `Bearer ${token}`,
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({ role: selectedRole })
-      });
-
-      if (updateRes.ok) {
-        profile = await updateRes.json();
+      if (typeof window !== 'undefined') {
+        localStorage.setItem("sprinthire_token", token);
+        localStorage.setItem("sprinthire_email", emailStr || normalizeEmail(usernameOrEmail));
+        localStorage.setItem("sprinthire_role", selectedRole);
       }
 
-      if (profile?.role === "company" || selectedRole === "company") {
-        router.push("/company/info");
-      } else {
-        router.push("/student/profile");
+      try {
+        await supabase.auth.setSession({ access_token: token, refresh_token: token });
+      } catch (sbSetErr) {
+        console.warn("[Auth] Supabase setSession error:", sbSetErr);
       }
+
+      // Update role in backend
+      try {
+        await fetch(apiUrl("/api/auth/profile/"), {
+          method: "PUT",
+          headers: {
+            "Authorization": `Bearer ${token}`,
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({ role: selectedRole })
+        });
+      } catch (e) {
+        console.warn("[Auth] Profile PUT error:", e);
+      }
+
+      const targetUrl = selectedRole === "company" ? "/company/info" : "/student/profile";
+      window.location.href = targetUrl;
     } catch (e) {
       console.error("[Login] Profile sync error:", e);
-      router.push(selectedRole === "company" ? "/company/info" : "/student/profile");
+      window.location.href = selectedRole === "company" ? "/company/info" : "/student/profile";
     }
   };
 

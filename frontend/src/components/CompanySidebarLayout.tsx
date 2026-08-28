@@ -26,18 +26,27 @@ export default function CompanySidebarLayout({ children }: { children: React.Rea
 
     useEffect(() => {
         const checkUser = async () => {
-            const { data: { session } } = await supabase.auth.getSession();
-            if (!session) {
+            const { data: { session } } = await supabase.auth.getSession().catch(() => ({ data: { session: null } }));
+            const localToken = typeof window !== 'undefined' ? localStorage.getItem("sprinthire_token") : null;
+            
+            if (!session && !localToken) {
                 router.push("/login");
             } else {
-                setUserEmail(session.user.email || "Company User");
+                setUserEmail(session?.user?.email || (typeof window !== 'undefined' ? localStorage.getItem("sprinthire_email") : null) || "Company User");
             }
         };
         checkUser();
     }, [router]);
 
     const handleSignOut = async () => {
-        await supabase.auth.signOut();
+        try {
+            await supabase.auth.signOut();
+        } catch (e) {}
+        if (typeof window !== 'undefined') {
+            localStorage.removeItem("sprinthire_token");
+            localStorage.removeItem("sprinthire_email");
+            localStorage.removeItem("sprinthire_user");
+        }
         router.push("/login");
     };
 
