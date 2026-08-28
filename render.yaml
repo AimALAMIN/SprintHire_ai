@@ -1,5 +1,5 @@
 services:
-  # Django Backend Web Service
+  # 1. Django Backend Web Service
   - type: web
     name: sprinthire-backend
     runtime: python
@@ -14,7 +14,7 @@ services:
       - key: PYTHON_VERSION
         value: "3.11.9"
       - key: DATABASE_URL
-        sync: false # Set to your Supabase PostgreSQL connection string
+        sync: false # Enter your Supabase PostgreSQL connection pooler string
       - key: SUPABASE_URL
         sync: false
       - key: SUPABASE_KEY
@@ -24,6 +24,23 @@ services:
       - key: GEMINI_API_KEY
         sync: false
       - key: FRONTEND_URL
-        sync: false # e.g. https://sprinthire-frontend.onrender.com or your Vercel URL
+        sync: false # e.g. https://sprinthire-frontend.onrender.com
       - key: DB_SSL_REQUIRE
         value: "True"
+
+  # 2. Next.js Frontend Web Service
+  - type: web
+    name: sprinthire-frontend
+    runtime: node
+    rootDir: frontend
+    buildCommand: "npm install && npm run build"
+    startCommand: "npm run start"
+    envVars:
+      - key: NODE_VERSION
+        value: "20.18.0"
+      - key: NEXT_PUBLIC_SUPABASE_URL
+        sync: false
+      - key: NEXT_PUBLIC_SUPABASE_ANON_KEY
+        sync: false
+      - key: NEXT_PUBLIC_API_URL
+        sync: false # e.g. https://sprinthire-backend.onrender.com
