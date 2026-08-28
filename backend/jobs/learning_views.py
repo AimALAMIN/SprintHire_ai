@@ -6,9 +6,10 @@ from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
 from .models import LearningRoadmap, SkillProgress, StudentProfile
 
-api_key = os.getenv("GEMINI_API_KEY")
+api_key = (os.getenv("GEMINI_API_KEY") or "").strip().strip('"\'')
 if api_key:
     genai.configure(api_key=api_key)
+
 
 class LearningRoadmapView(views.APIView):
     permission_classes = [IsAuthenticated]

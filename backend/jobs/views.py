@@ -16,9 +16,10 @@ from rest_framework.permissions import IsAuthenticated, AllowAny
 from .models import CompanyProfile, Job, Application, ScheduledInterview
 from .serializers import CompanyProfileSerializer, JobSerializer, ApplicationSerializer, ScheduledInterviewSerializer
 
-api_key = os.getenv("GEMINI_API_KEY")
+api_key = (os.getenv("GEMINI_API_KEY") or "").strip().strip('"\'')
 if api_key:
     genai.configure(api_key=api_key)
+
 
 # ---------------- COMPANY ENDPOINTS ----------------
 

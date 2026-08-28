@@ -5,9 +5,10 @@ from rest_framework import views, status
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
 
-api_key = os.getenv("GEMINI_API_KEY")
+api_key = (os.getenv("GEMINI_API_KEY") or "").strip().strip('"\'')
 if api_key:
     genai.configure(api_key=api_key)
+
 
 class CourseRecommendationEngine:
     def __init__(self, user_level=50):

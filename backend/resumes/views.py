@@ -48,7 +48,7 @@ class UploadResumeJDView(APIView):
             return Response({"error": "Resume content is empty or unreadable"}, status=status.HTTP_400_BAD_REQUEST)
 
         # 2. Call Gemini
-        api_key = os.getenv("GEMINI_API_KEY")
+        api_key = (os.getenv("GEMINI_API_KEY") or "").strip().strip('"\'')
         if not api_key:
             return Response({"error": "Gemini API key not configured"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
         
