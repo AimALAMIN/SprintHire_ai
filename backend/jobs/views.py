@@ -142,7 +142,8 @@ class ExtractSkillsView(views.APIView):
 
             Resume: {resume_text[:4000]}
             """
-            model = genai.GenerativeModel('gemini-3.1-flash-lite-preview')
+            model_name = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+            model = genai.GenerativeModel(model_name)
             response = model.generate_content(prompt)
             
             if not response.text:
@@ -401,7 +402,8 @@ class GenerateNextQuestionView(views.APIView):
         8. Output ONLY the question text (or "END_INTERVIEW"). No other formatting, markdown, or chat history labels.
         """
         try:
-            model = genai.GenerativeModel('gemini-3.1-flash-lite-preview')
+            model_name = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+            model = genai.GenerativeModel(model_name)
             response = model.generate_content(prompt)
             
             if not response.text:
@@ -477,7 +479,8 @@ class AIInterviewEvaluationView(views.APIView):
         }}
         """
         try:
-            model = genai.GenerativeModel('gemini-3.1-flash-lite-preview')
+            model_name = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+            model = genai.GenerativeModel(model_name)
             response = model.generate_content(prompt)
             
             if not response.text:
@@ -531,7 +534,8 @@ class AICombinedEvaluationView(views.APIView):
         }}
         """
         try:
-            model = genai.GenerativeModel('gemini-3.1-flash-lite-preview')
+            model_name = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+            model = genai.GenerativeModel(model_name)
             response = model.generate_content(prompt)
             
             if not response.text:

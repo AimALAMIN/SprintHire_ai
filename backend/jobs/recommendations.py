@@ -103,7 +103,8 @@ class CourseRecommendationView(views.APIView):
         """
         
         try:
-            model = genai.GenerativeModel('gemini-3.1-flash-lite-preview')
+            model_name = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+            model = genai.GenerativeModel(model_name)
             response = model.generate_content(prompt)
             import re
             text = response.text.strip()

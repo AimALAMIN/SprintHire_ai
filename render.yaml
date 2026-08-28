@@ -23,6 +23,8 @@ services:
         sync: false
       - key: GEMINI_API_KEY
         sync: false
+      - key: GEMINI_MODEL
+        value: "gemini-3.5-flash-lite"
       - key: FRONTEND_URL
         sync: false # e.g. https://sprinthire-frontend.onrender.com
       - key: DB_SSL_REQUIRE
