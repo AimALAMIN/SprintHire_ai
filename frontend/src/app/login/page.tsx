@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { supabase } from "@/lib/supabase";
+import { apiUrl } from "@/lib/api";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { Mail, KeyRound, ArrowRight, Briefcase, GraduationCap } from "lucide-react";
@@ -28,7 +29,7 @@ export default function LoginPage() {
 
   const syncProfileAndRedirect = async (token: string, selectedRole: string) => {
     try {
-      const res = await fetch("http://127.0.0.1:8000/api/auth/profile/", {
+      const res = await fetch(apiUrl("/api/auth/profile/"), {
         headers: { "Authorization": `Bearer ${token}` }
       });
       if (res.ok) {
@@ -36,7 +37,7 @@ export default function LoginPage() {
         
         // Always try to UPDATE their role based on what they just selected, 
         // to ensure it matches their intent on this login attempt.
-        const updateRes = await fetch("http://127.0.0.1:8000/api/auth/profile/", {
+        const updateRes = await fetch(apiUrl("/api/auth/profile/"), {
           method: "PUT",
           headers: {
             "Authorization": `Bearer ${token}`,
@@ -44,6 +45,7 @@ export default function LoginPage() {
           },
           body: JSON.stringify({ role: selectedRole })
         });
+
         
         if (updateRes.ok) {
            profile = await updateRes.json();

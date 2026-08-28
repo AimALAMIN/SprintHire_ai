@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
+import { apiUrl } from "@/lib/api";
 import SidebarLayout from "@/components/SidebarLayout";
 import { 
     BarChart, 
@@ -50,12 +51,13 @@ export default function LearningProgressPage() {
         if (!token) return;
 
         try {
-            const rmRes = await fetch("http://localhost:8000/api/jobs/learning/roadmaps/", {
+            const rmRes = await fetch(apiUrl("/api/jobs/learning/roadmaps/"), {
                 headers: { "Authorization": `Bearer ${token}` }
             });
-            const prRes = await fetch("http://localhost:8000/api/jobs/learning/progress/", {
+            const prRes = await fetch(apiUrl("/api/jobs/learning/progress/"), {
                 headers: { "Authorization": `Bearer ${token}` }
             });
+
             if (rmRes.ok) {
                 const d = await rmRes.json();
                 setRoadmaps(d.roadmaps || []);
@@ -83,7 +85,7 @@ export default function LearningProgressPage() {
         setGenerating(true);
         const { data: { session } } = await supabase.auth.getSession();
         try {
-            const res = await fetch("http://localhost:8000/api/jobs/learning/roadmaps/", {
+            const res = await fetch(apiUrl("/api/jobs/learning/roadmaps/"), {
                 method: "POST",
                 headers: { 
                     "Content-Type": "application/json",
@@ -119,7 +121,7 @@ export default function LearningProgressPage() {
 
         const { data: { session } } = await supabase.auth.getSession();
         try {
-            const res = await fetch("http://localhost:8000/api/jobs/learning/verify/quiz/", {
+            const res = await fetch(apiUrl("/api/jobs/learning/verify/quiz/"), {
                 method: "POST",
                 headers: { 
                     "Content-Type": "application/json",
@@ -151,7 +153,7 @@ export default function LearningProgressPage() {
         
         const { data: { session } } = await supabase.auth.getSession();
         try {
-            const res = await fetch(`http://localhost:8000/api/jobs/learning/roadmaps/${id}/`, {
+            const res = await fetch(apiUrl(`/api/jobs/learning/roadmaps/${id}/`), {
                 method: "DELETE",
                 headers: { 
                     "Authorization": `Bearer ${session?.access_token}` 
@@ -168,7 +170,7 @@ export default function LearningProgressPage() {
     const handleUpdateNodeStatus = async (roadmapId: number, nodeId: string, newStatus: string) => {
         const { data: { session } } = await supabase.auth.getSession();
         try {
-            const res = await fetch("http://localhost:8000/api/jobs/learning/roadmap/update-node/", {
+            const res = await fetch(apiUrl("/api/jobs/learning/roadmap/update-node/"), {
                 method: "POST",
                 headers: { 
                     "Content-Type": "application/json",
@@ -191,7 +193,7 @@ export default function LearningProgressPage() {
     const handleTrackHours = async (skill: string) => {
         const { data: { session } } = await supabase.auth.getSession();
         try {
-            await fetch("http://localhost:8000/api/jobs/learning/progress/", {
+            await fetch(apiUrl("/api/jobs/learning/progress/"), {
                 method: "POST",
                 headers: { 
                     "Content-Type": "application/json",
@@ -221,7 +223,7 @@ export default function LearningProgressPage() {
 
         const { data: { session } } = await supabase.auth.getSession();
         try {
-            const res = await fetch("http://localhost:8000/api/jobs/learning/verify/submit/", {
+            const res = await fetch(apiUrl("/api/jobs/learning/verify/submit/"), {
                 method: "POST",
                 headers: { 
                     "Content-Type": "application/json",
@@ -232,6 +234,7 @@ export default function LearningProgressPage() {
                     score: score
                 })
             });
+
             if (res.ok) {
                 const data = await res.json();
                 setQuizResult(data);

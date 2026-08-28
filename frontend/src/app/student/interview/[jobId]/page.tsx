@@ -6,6 +6,7 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Mic, Navigation, Star, FileText, CheckCircle2, Play, Square, Loader2, ArrowRight, Briefcase, Activity } from "lucide-react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
+import { apiUrl, mediaUrl } from "@/lib/api";
 import * as faceapi from "face-api.js";
 
 export default function InterviewEnvironment() {
@@ -153,7 +154,7 @@ export default function InterviewEnvironment() {
         
         // 1. Load Job
         if (isScheduled) {
-          const res = await fetch(`http://127.0.0.1:8000/api/jobs/scheduled/${jobId}/`, {
+          const res = await fetch(apiUrl(`/api/jobs/scheduled/${jobId}/`), {
             headers: { "Authorization": `Bearer ${token}` }
           });
           if (res.ok) {
@@ -168,7 +169,7 @@ export default function InterviewEnvironment() {
             setError("Failed to load scheduled interview details.");
           }
         } else {
-          const res = await fetch("http://127.0.0.1:8000/api/jobs/public/", {
+          const res = await fetch(apiUrl("/api/jobs/public/"), {
             headers: { "Authorization": `Bearer ${token}` }
           });
           if (res.ok) {
@@ -181,14 +182,14 @@ export default function InterviewEnvironment() {
         }
 
         // 2. Load Profile (for photo and name)
-        const profileRes = await fetch("http://127.0.0.1:8000/api/auth/profile/", {
+        const profileRes = await fetch(apiUrl("/api/auth/profile/"), {
           headers: { "Authorization": `Bearer ${token}` }
         });
         if (profileRes.ok) {
           const profileData = await profileRes.json();
           if (profileData.full_name) setCandidateName(profileData.full_name);
           if (profileData.profile_photo) {
-             setProfilePhoto(profileData.profile_photo.startsWith('http') ? profileData.profile_photo : `http://127.0.0.1:8000${profileData.profile_photo}`);
+             setProfilePhoto(mediaUrl(profileData.profile_photo));
           }
         }
 
@@ -255,7 +256,7 @@ export default function InterviewEnvironment() {
   const logViolation = async (type: string, details: string) => {
     try {
       const { data: { session } } = await supabase.auth.getSession();
-      await fetch("http://127.0.0.1:8000/api/jobs/log-violation/", {
+      await fetch(apiUrl("/api/jobs/log-violation/"), {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -478,7 +479,7 @@ export default function InterviewEnvironment() {
                    formData.append('job_id', jobId as string);
                    formData.append('rotation', motionScoreRef.current.toString());
                    
-                   fetch("http://127.0.0.1:8000/api/jobs/room-scan/", {
+                   fetch(apiUrl("/api/jobs/room-scan/"), {
                        method: 'POST',
                        headers: { "Authorization": `Bearer ${session?.access_token}` },
                        body: formData
@@ -519,7 +520,7 @@ export default function InterviewEnvironment() {
     const token = session?.access_token;
     
     try {
-      const res = await fetch("http://127.0.0.1:8000/api/jobs/aptitude-assessment/", {
+      const res = await fetch(apiUrl("/api/jobs/aptitude-assessment/"), {
         headers: { "Authorization": `Bearer ${token}` }
       });
       if (res.ok) {
@@ -540,7 +541,7 @@ export default function InterviewEnvironment() {
     const token = session?.access_token;
     
     try {
-      const res = await fetch("http://127.0.0.1:8000/api/jobs/aptitude-assessment/", {
+      const res = await fetch(apiUrl("/api/jobs/aptitude-assessment/"), {
         method: "POST",
         headers: { 
           "Authorization": `Bearer ${token}`,
@@ -584,7 +585,7 @@ export default function InterviewEnvironment() {
       
       setLoadingQuestion(true);
       try {
-          const qRes = await fetch("http://127.0.0.1:8000/api/jobs/generate-next-question/", {
+          const qRes = await fetch(apiUrl("/api/jobs/generate-next-question/"), {
               method: "POST",
               headers: { 
                   "Authorization": `Bearer ${token}`,
@@ -632,7 +633,7 @@ export default function InterviewEnvironment() {
           const token = session?.access_token;
           
           // Use whole transcript to determine next follow-up
-          const res = await fetch("http://127.0.0.1:8000/api/jobs/generate-next-question/", {
+          const res = await fetch(apiUrl("/api/jobs/generate-next-question/"), {
             method: "POST",
             headers: { 
                 "Authorization": `Bearer ${token}`,
@@ -766,7 +767,7 @@ export default function InterviewEnvironment() {
     try {
       const { data: { session } } = await supabase.auth.getSession();
       const token = session?.access_token;
-      const res = await fetch("http://127.0.0.1:8000/api/jobs/apply/", {
+      const res = await fetch(apiUrl("/api/jobs/apply/"), {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

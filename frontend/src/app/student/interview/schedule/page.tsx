@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { supabase } from "@/lib/supabase";
+import { apiUrl, mediaUrl } from "@/lib/api";
 import { useRouter } from "next/navigation";
 import SidebarLayout from "@/components/SidebarLayout";
 import { UserCircle, FileText, Calendar, CheckCircle2, AlertCircle, Camera, Clock } from "lucide-react";
@@ -40,7 +41,7 @@ export default function ScheduleInterviewPage() {
 
             try {
                 // Fetch profile
-                const profileRes = await fetch("http://127.0.0.1:8000/api/auth/profile/", {
+                const profileRes = await fetch(apiUrl("/api/auth/profile/"), {
                     headers: { "Authorization": `Bearer ${session.access_token}` }
                 });
                 if (profileRes.ok) {
@@ -48,7 +49,7 @@ export default function ScheduleInterviewPage() {
                 }
 
                 // Fetch resumes
-                const resumeRes = await fetch("http://127.0.0.1:8000/api/resume/save-to-profile/", {
+                const resumeRes = await fetch(apiUrl("/api/resume/save-to-profile/"), {
                     headers: { "Authorization": `Bearer ${session.access_token}` }
                 });
                 if (resumeRes.ok) {
@@ -75,7 +76,7 @@ export default function ScheduleInterviewPage() {
         formData.append("profile_photo", e.target.files[0]);
 
         try {
-            const res = await fetch("http://127.0.0.1:8000/api/auth/profile/", {
+            const res = await fetch(apiUrl("/api/auth/profile/"), {
                 method: "PUT",
                 headers: { "Authorization": `Bearer ${session.access_token}` },
                 body: formData
@@ -110,7 +111,7 @@ export default function ScheduleInterviewPage() {
                 scheduled_time: new Date(scheduledTime).toISOString(),
             };
 
-            const res = await fetch("http://127.0.0.1:8000/api/jobs/scheduled/", {
+            const res = await fetch(apiUrl("/api/jobs/scheduled/"), {
                 method: "POST",
                 headers: {
                     "Authorization": `Bearer ${session.access_token}`,
@@ -177,11 +178,12 @@ export default function ScheduleInterviewPage() {
                                     <div className="w-32 h-32 rounded-2xl overflow-hidden border-2 border-slate-200 bg-slate-50 flex items-center justify-center">
                                         {profileData?.profile_photo ? (
                                             <Image 
-                                                src={profileData.profile_photo.startsWith('http') ? profileData.profile_photo : `http://127.0.0.1:8000${profileData.profile_photo}`} 
+                                                src={mediaUrl(profileData.profile_photo)} 
                                                 alt="Profile" 
                                                 width={128} height={128} className="w-full h-full object-cover" 
                                                 unoptimized
                                             />
+
                                         ) : (
                                             <UserCircle className="w-16 h-16 text-slate-300" />
                                         )}

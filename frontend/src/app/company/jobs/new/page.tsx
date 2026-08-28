@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, Save } from "lucide-react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
+import { apiUrl } from "@/lib/api";
 
 export default function NewJobPage() {
   const router = useRouter();
@@ -51,7 +52,7 @@ export default function NewJobPage() {
         is_active: true
       };
 
-      const res = await fetch("http://127.0.0.1:8000/api/jobs/company/jobs/", {
+      const res = await fetch(apiUrl("/api/jobs/company/jobs/"), {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -59,6 +60,7 @@ export default function NewJobPage() {
         },
         body: JSON.stringify(payload)
       });
+
 
       if (res.ok) {
         router.push("/company/dashboard");

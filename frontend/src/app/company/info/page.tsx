@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import CompanySidebarLayout from "@/components/CompanySidebarLayout";
 import { Building2, Globe, FileText, Save, ServerCrash } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import { apiUrl } from "@/lib/api";
 
 export default function CompanyInfoPage() {
     const [loading, setLoading] = useState(false);
@@ -21,7 +22,7 @@ export default function CompanyInfoPage() {
                 const { data: { session } } = await supabase.auth.getSession();
                 if (!session) return;
 
-                const res = await fetch("http://127.0.0.1:8000/api/jobs/company/profile/", {
+                const res = await fetch(apiUrl("/api/jobs/company/profile/"), {
                     headers: { "Authorization": `Bearer ${session.access_token}` }
                 });
                 if (res.ok) {
@@ -53,7 +54,7 @@ export default function CompanyInfoPage() {
             const { data: { session } } = await supabase.auth.getSession();
             if (!session) return;
 
-            const res = await fetch("http://127.0.0.1:8000/api/jobs/company/profile/", {
+            const res = await fetch(apiUrl("/api/jobs/company/profile/"), {
                 method: "PATCH",
                 headers: {
                     "Content-Type": "application/json",
@@ -61,6 +62,7 @@ export default function CompanyInfoPage() {
                 },
                 body: JSON.stringify(formData)
             });
+
 
             if (res.ok) {
                 setStatus({ type: 'success', msg: 'Profile updated successfully!' });

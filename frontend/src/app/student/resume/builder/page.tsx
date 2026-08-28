@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { apiUrl } from "@/lib/api";
 import {
     FileEdit, Plus, Trash2, Download, AlertCircle, CheckCircle2, Loader2,
     User, Briefcase, GraduationCap, Code, Award, FolderOpen, Save
@@ -208,7 +209,7 @@ export default function ResumeBuilderPage() {
         };
 
         try {
-            const response = await fetch("http://127.0.0.1:8000/api/resume/generate/", {
+            const response = await fetch(apiUrl("/api/resume/generate/"), {
                 method: "POST",
                 headers: {
                     "Authorization": `Bearer ${token}`,
@@ -283,7 +284,7 @@ export default function ResumeBuilderPage() {
         }
 
         try {
-            const response = await fetch("http://127.0.0.1:8000/api/resume/save-to-profile/", {
+            const response = await fetch(apiUrl("/api/resume/save-to-profile/"), {
                 method: "POST",
                 headers: {
                     "Authorization": `Bearer ${token}`,

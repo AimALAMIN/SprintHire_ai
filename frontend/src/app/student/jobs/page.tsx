@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import SidebarLayout from "@/components/SidebarLayout";
 import { supabase } from "@/lib/supabase";
+import { apiUrl } from "@/lib/api";
 import { Briefcase, Building2, MapPin, Search, AlertCircle, ArrowRight, ServerCrash } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -31,11 +32,12 @@ export default function JobsPortal() {
             }
 
             try {
-                const res = await fetch("http://127.0.0.1:8000/api/jobs/public/");
+                const res = await fetch(apiUrl("/api/jobs/public/"));
                 if (res.ok) {
                     const data = await res.json();
                     setJobs(data);
                 }
+
             } catch (err) {
                 console.error("Error fetching jobs:", err);
             } finally {

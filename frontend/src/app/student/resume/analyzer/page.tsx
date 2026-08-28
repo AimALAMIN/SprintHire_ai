@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { supabase } from "@/lib/supabase";
+import { apiUrl } from "@/lib/api";
 import { Upload, FileText, Briefcase, Zap, CheckCircle2, ChevronRight, AlertCircle, Save, BookOpen, Youtube, GraduationCap, PlayCircle, RotateCcw } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import SidebarLayout from "@/components/SidebarLayout";
@@ -51,19 +52,36 @@ export default function ResumeAnalyzerPage() {
         setFile(null);
         setJd("");
         setResult(null);
-        setSelectedResumeId(null);
         setError(null);
+        setSelectedResumeId(null);
         setUseSaved(false);
+        setCourses([]);
         sessionStorage.removeItem("analyzer_jd");
         sessionStorage.removeItem("analyzer_result");
         sessionStorage.removeItem("analyzer_resume_id");
         sessionStorage.removeItem("analyzer_use_saved");
-        showToast("Analysis reset successfully");
     };
 
     const showToast = (message: string, type: "success" | "error" = "success") => {
         setToast({ message, type });
         setTimeout(() => setToast(null), 3000);
+    };
+
+    const handleFileSelect = (selectedFile: File) => {
+        if (selectedFile.type !== "application/pdf") {
+            setError("Please upload a valid PDF file.");
+            return;
+        }
+        if (selectedFile.size > 5 * 1024 * 1024) {
+            setError("File size exceeds 5MB limit.");
+            return;
+        }
+        setFile(selectedFile);
+        setError(null);
+        if (useSaved) {
+            setUseSaved(false);
+            setSelectedResumeId(null);
+        }
     };
 
     const handleDragOver = (e: React.DragEvent) => {
@@ -96,7 +114,7 @@ export default function ResumeAnalyzerPage() {
             const { data: { session } } = await supabase.auth.getSession();
             if (!session) return;
             try {
-                const response = await fetch("http://localhost:8000/api/resume/save-to-profile/", {
+                const response = await fetch(apiUrl("/api/resume/save-to-profile/"), {
                     headers: { "Authorization": `Bearer ${session.access_token}` }
                 });
                 if (response.ok) setSavedResumes(await response.json());
@@ -135,7 +153,7 @@ export default function ResumeAnalyzerPage() {
             }
             formData.append("jd", jd);
 
-            const response = await fetch("http://localhost:8000/api/resume/upload/", {
+            const response = await fetch(apiUrl("/api/resume/upload/"), {
                 method: "POST",
                 headers: {
                     "Authorization": `Bearer ${token}`
@@ -178,7 +196,7 @@ export default function ResumeAnalyzerPage() {
         }
 
         try {
-            const response = await fetch("http://localhost:8000/api/resume/save-to-profile/", {
+            const response = await fetch(apiUrl("/api/resume/save-to-profile/"), {
                 method: "POST",
                 headers: {
                     "Authorization": `Bearer ${session.access_token}`
@@ -205,7 +223,7 @@ export default function ResumeAnalyzerPage() {
         if (!session) return;
 
         try {
-            const response = await fetch("http://localhost:8000/api/jobs/learning/roadmap/add-course/", {
+            const response = await fetch(apiUrl("/api/jobs/learning/roadmap/add-course/"), {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",
@@ -247,7 +265,7 @@ export default function ResumeAnalyzerPage() {
         }
 
         try {
-            const response = await fetch("http://localhost:8000/api/jobs/courses/recommend/", {
+            const response = await fetch(apiUrl("/api/jobs/courses/recommend/"), {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",
@@ -258,6 +276,7 @@ export default function ResumeAnalyzerPage() {
                     strong_skills: result.strong_skills || []
                 }),
             });
+
 
             if (!response.ok) {
                 throw new Error("Failed to fetch course recommendations");

@@ -5,6 +5,7 @@ import { Plus, Briefcase, Users, Activity } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { apiUrl } from "@/lib/api";
 
 export default function CompanyDashboard() {
   const [jobs, setJobs] = useState([]);
@@ -17,11 +18,12 @@ export default function CompanyDashboard() {
         const token = session?.access_token;
         if (!token) return;
 
-        const res = await fetch("http://127.0.0.1:8000/api/jobs/company/jobs/", {
+        const res = await fetch(apiUrl("/api/jobs/company/jobs/"), {
           headers: {
             "Authorization": `Bearer ${token}`
           }
         });
+
         if (res.ok) {
           const data = await res.json();
           setJobs(data);

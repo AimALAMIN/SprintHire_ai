@@ -8,6 +8,8 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # Load environment variables
 load_dotenv(BASE_DIR / '.env')
 
+import dj_database_url
+
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/5.0/howto/deployment/checklist/
 
@@ -15,9 +17,13 @@ load_dotenv(BASE_DIR / '.env')
 SECRET_KEY = os.getenv('SECRET_KEY', 'django-insecure-default-key')
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = os.getenv('DEBUG', 'True') == 'True'
+DEBUG = os.getenv('DEBUG', 'False') == 'True'
 
 ALLOWED_HOSTS = ['localhost', '127.0.0.1']
+if os.getenv('ALLOWED_HOSTS'):
+    ALLOWED_HOSTS.extend([h.strip() for h in os.getenv('ALLOWED_HOSTS').split(',') if h.strip()])
+if os.getenv('RENDER_EXTERNAL_HOSTNAME'):
+    ALLOWED_HOSTS.append(os.getenv('RENDER_EXTERNAL_HOSTNAME'))
 
 SUPABASE_JWT_SECRET = os.getenv('SUPABASE_JWT_SECRET')
 SUPABASE_URL = os.getenv('SUPABASE_URL')
@@ -51,6 +57,7 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     'corsheaders.middleware.CorsMiddleware',
     'django.middleware.security.SecurityMiddleware',
+    'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -65,6 +72,32 @@ CORS_ALLOWED_ORIGINS = [
     "http://127.0.0.1:3000",
     "http://127.0.0.1:3001",
 ]
+if os.getenv('FRONTEND_URL'):
+    for url in os.getenv('FRONTEND_URL').split(','):
+        cleaned = url.strip().rstrip('/')
+        if cleaned and cleaned not in CORS_ALLOWED_ORIGINS:
+            CORS_ALLOWED_ORIGINS.append(cleaned)
+
+CSRF_TRUSTED_ORIGINS = [
+    "http://localhost:3000",
+    "http://localhost:3001",
+    "http://127.0.0.1:3000",
+    "http://127.0.0.1:3001",
+]
+if os.getenv('CSRF_TRUSTED_ORIGINS'):
+    for origin in os.getenv('CSRF_TRUSTED_ORIGINS').split(','):
+        cleaned = origin.strip().rstrip('/')
+        if cleaned and cleaned not in CSRF_TRUSTED_ORIGINS:
+            CSRF_TRUSTED_ORIGINS.append(cleaned)
+if os.getenv('RENDER_EXTERNAL_HOSTNAME'):
+    render_origin = f"https://{os.getenv('RENDER_EXTERNAL_HOSTNAME')}"
+    if render_origin not in CSRF_TRUSTED_ORIGINS:
+        CSRF_TRUSTED_ORIGINS.append(render_origin)
+if os.getenv('FRONTEND_URL'):
+    for url in os.getenv('FRONTEND_URL').split(','):
+        cleaned = url.strip().rstrip('/')
+        if cleaned and cleaned not in CSRF_TRUSTED_ORIGINS:
+            CSRF_TRUSTED_ORIGINS.append(cleaned)
 
 ROOT_URLCONF = 'core.urls'
 
@@ -86,16 +119,21 @@ TEMPLATES = [
 
 WSGI_APPLICATION = 'core.wsgi.application'
 
+# Database Configuration (Supabase PostgreSQL Only)
+DATABASE_URL = os.getenv('DATABASE_URL')
+if not DATABASE_URL:
+    raise ValueError(
+        "DATABASE_URL is not set. Please provide your Supabase PostgreSQL connection string in .env"
+    )
+
 DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
-    }
+    'default': dj_database_url.config(
+        default=DATABASE_URL,
+        conn_max_age=int(os.getenv('DB_CONN_MAX_AGE', 600)),
+        conn_health_checks=True,
+        ssl_require=os.getenv('DB_SSL_REQUIRE', 'True') == 'True'
+    )
 }
-# Will use postgres later when database URL is correctly provided in .env
-# import dj_database_url
-# if os.getenv('DATABASE_URL'):
-#     DATABASES['default'] = dj_database_url.config(default=os.getenv('DATABASE_URL'))
 
 AUTH_PASSWORD_VALIDATORS = [
     {
@@ -117,11 +155,15 @@ TIME_ZONE = 'UTC'
 USE_I18N = True
 USE_TZ = True
 
-STATIC_URL = 'static/'
+STATIC_URL = '/static/'
+STATIC_ROOT = BASE_DIR / 'staticfiles'
+STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
+
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
 
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': [

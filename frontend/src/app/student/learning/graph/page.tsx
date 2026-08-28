@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef, useMemo } from "react";
 import dynamic from 'next/dynamic';
 import { supabase } from "@/lib/supabase";
+import { apiUrl } from "@/lib/api";
 import SidebarLayout from "@/components/SidebarLayout";
 import { 
     Search, 
@@ -29,7 +30,7 @@ export default function SkillGraphExplorer() {
         setLoading(true);
         const { data: { session } } = await supabase.auth.getSession();
         try {
-            const res = await fetch("http://localhost:8000/api/jobs/learning/skill-graph/", {
+            const res = await fetch(apiUrl("/api/jobs/learning/skill-graph/"), {
                 method: "POST",
                 headers: { 
                     "Content-Type": "application/json",
@@ -37,6 +38,7 @@ export default function SkillGraphExplorer() {
                 },
                 body: JSON.stringify({ root_skill: skill })
             });
+
             if (res.ok) {
                 setGraphData(await res.json());
             }

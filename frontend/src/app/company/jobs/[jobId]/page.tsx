@@ -6,6 +6,7 @@ import { useParams } from "next/navigation";
 import { ArrowLeft, Users, Filter, CheckCircle, XCircle } from "lucide-react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
+import { apiUrl } from "@/lib/api";
 
 export default function JobApplicantsPage() {
   const params = useParams();
@@ -26,14 +27,14 @@ export default function JobApplicantsPage() {
 
         // Fetch Job Details
         if (!jobDetails) {
-          const jobRes = await fetch(`http://127.0.0.1:8000/api/jobs/company/jobs/${jobId}/`, {
+          const jobRes = await fetch(apiUrl(`/api/jobs/company/jobs/${jobId}/`), {
             headers: { "Authorization": `Bearer ${token}` }
           });
           if (jobRes.ok) setJobDetails(await jobRes.json());
         }
 
         // Fetch Applicants with score filter
-        const appRes = await fetch(`http://127.0.0.1:8000/api/jobs/company/jobs/${jobId}/applicants/?min_score=${scoreFilter}`, {
+        const appRes = await fetch(apiUrl(`/api/jobs/company/jobs/${jobId}/applicants/?min_score=${scoreFilter}`), {
           headers: { "Authorization": `Bearer ${token}` }
         });
         if (appRes.ok) {
@@ -47,6 +48,7 @@ export default function JobApplicantsPage() {
     }
     fetchJobAndApplicants(minScore);
   }, [jobId, minScore]);
+
 
   return (
     <CompanySidebarLayout>

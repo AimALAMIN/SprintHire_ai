@@ -1,0 +1,29 @@
+services:
+  # Django Backend Web Service
+  - type: web
+    name: sprinthire-backend
+    runtime: python
+    rootDir: backend
+    buildCommand: "./build.sh"
+    startCommand: "gunicorn core.wsgi:application"
+    envVars:
+      - key: DEBUG
+        value: "False"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: PYTHON_VERSION
+        value: "3.11.9"
+      - key: DATABASE_URL
+        sync: false # Set to your Supabase PostgreSQL connection string
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_KEY
+        sync: false
+      - key: SUPABASE_JWT_SECRET
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: FRONTEND_URL
+        sync: false # e.g. https://sprinthire-frontend.onrender.com or your Vercel URL
+      - key: DB_SSL_REQUIRE
+        value: "True"

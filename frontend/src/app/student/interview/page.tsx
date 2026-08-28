@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { supabase } from "@/lib/supabase";
+import { apiUrl } from "@/lib/api";
 import { useRouter } from "next/navigation";
 import SidebarLayout from "@/components/SidebarLayout";
 import { Mic, Calendar, Clock, ArrowRight, PlayCircle, Plus } from "lucide-react";
@@ -28,13 +29,14 @@ export default function InterviewDashboard() {
             }
 
             try {
-                const res = await fetch("http://127.0.0.1:8000/api/jobs/scheduled/", {
+                const res = await fetch(apiUrl("/api/jobs/scheduled/"), {
                     headers: { "Authorization": `Bearer ${session.access_token}` }
                 });
                 if (res.ok) {
                     const data = await res.json();
                     setInterviews(data);
                 }
+
             } catch (err) {
                 console.error("Error fetching scheduled interviews", err);
             } finally {

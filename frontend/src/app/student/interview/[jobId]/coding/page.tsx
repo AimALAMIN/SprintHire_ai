@@ -7,6 +7,7 @@ import ProblemPanel from "@/components/ProblemPanel";
 import { useParams, useRouter } from "next/navigation";
 import { Camera, AlertTriangle } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import { apiUrl } from "@/lib/api";
 
 import { evaluateSolution, TestCase } from "@/services/evaluator";
 
@@ -27,7 +28,7 @@ export default function CodingRound() {
     const fetchChallenge = async () => {
       try {
         const { data: { session } } = await supabase.auth.getSession();
-        const res = await fetch(`http://localhost:8000/api/jobs/coding-challenge/?job_id=${params.jobId}`, {
+        const res = await fetch(apiUrl(`/api/jobs/coding-challenge/?job_id=${params.jobId}`), {
            headers: { "Authorization": `Bearer ${session?.access_token}` }
         });
         if (res.ok) {
@@ -56,7 +57,7 @@ export default function CodingRound() {
       const token = session?.access_token;
 
       // 1. Get Combined AI Evaluation
-      const evalRes = await fetch("http://localhost:8000/api/jobs/evaluate-combined/", {
+      const evalRes = await fetch(apiUrl("/api/jobs/evaluate-combined/"), {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -74,7 +75,7 @@ export default function CodingRound() {
       const evalData = await evalRes.json();
 
       // 2. Submit Final Application
-      const applyRes = await fetch("http://localhost:8000/api/jobs/apply/", {
+      const applyRes = await fetch(apiUrl("/api/jobs/apply/"), {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -83,6 +84,7 @@ export default function CodingRound() {
         body: JSON.stringify({
           job: params.jobId as string,
           coding_score: result.score,
+
           interview_score: evalData.overall_interview_score || 0,
           interview_feedback: evalData,
           transcript: transcript,
