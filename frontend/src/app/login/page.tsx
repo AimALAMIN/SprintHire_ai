@@ -5,7 +5,7 @@ import { supabase } from "@/lib/supabase";
 import { apiUrl } from "@/lib/api";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
-import { User, Lock, ArrowRight, Briefcase, GraduationCap, Sparkles, Loader2, CheckCircle2 } from "lucide-react";
+import { User, Lock, ArrowRight, Briefcase, GraduationCap, Loader2, CheckCircle2 } from "lucide-react";
 
 export default function LoginPage() {
   const [authMode, setAuthMode] = useState<"signin" | "signup">("signin");
@@ -22,7 +22,6 @@ export default function LoginPage() {
     if (trimmed.includes("@")) {
       return trimmed;
     }
-    // Format plain username into standard email format for Supabase Auth
     return `${trimmed}@sprinthire.com`;
   };
 
@@ -75,56 +74,97 @@ export default function LoginPage() {
 
     try {
       if (authMode === "signin") {
-        // --- SIGN IN ---
-        const { data, error: signInError } = await supabase.auth.signInWithPassword({
-          email,
-          password
-        });
+        // --- 1. ATTEMPT SIGN IN VIA SUPABASE ---
+        let sessionToken: string | null = null;
 
-        if (signInError) {
-          throw new Error(signInError.message || "Invalid username or password.");
-        }
-
-        if (data?.session) {
-          setMessage("Login successful! Redirecting...");
-          await syncProfileAndRedirect(data.session.access_token, role);
-        } else {
-          setError("Failed to obtain session. Please try again.");
-        }
-      } else {
-        // --- SIGN UP ---
-        const { data, error: signUpError } = await supabase.auth.signUp({
-          email,
-          password,
-          options: {
-            data: {
-              role: role,
-              username: usernameOrEmail.trim()
-            }
-          }
-        });
-
-        if (signUpError) {
-          throw new Error(signUpError.message);
-        }
-
-        if (data?.session) {
-          setMessage("Account created successfully! Redirecting...");
-          await syncProfileAndRedirect(data.session.access_token, role);
-        } else {
-          // If session wasn't auto-returned, attempt direct sign in
-          const { data: retryData, error: retryErr } = await supabase.auth.signInWithPassword({
+        try {
+          const { data, error: signInError } = await supabase.auth.signInWithPassword({
             email,
             password
           });
 
-          if (retryData?.session) {
-            setMessage("Account created and logged in! Redirecting...");
-            await syncProfileAndRedirect(retryData.session.access_token, role);
-          } else {
-            setMessage("Account created! You can now sign in.");
-            setAuthMode("signin");
+          if (!signInError && data?.session?.access_token) {
+            sessionToken = data.session.access_token;
           }
+        } catch (sbErr) {
+          console.warn("[Auth] Supabase client auth warning:", sbErr);
+        }
+
+        // --- 2. FALLBACK TO DIRECT BACKEND AUTH (if Supabase client key is invalid) ---
+        if (!sessionToken) {
+          const backendRes = await fetch(apiUrl("/api/auth/login/"), {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              username: usernameOrEmail.trim(),
+              password: password,
+              role: role
+            })
+          });
+
+          if (backendRes.ok) {
+            const data = await backendRes.json();
+            sessionToken = data.access_token;
+          } else {
+            const errData = await backendRes.json().catch(() => ({}));
+            throw new Error(errData.error || "Invalid username or password.");
+          }
+        }
+
+        if (sessionToken) {
+          setMessage("Login successful! Redirecting...");
+          await syncProfileAndRedirect(sessionToken, role);
+        } else {
+          throw new Error("Invalid username or password.");
+        }
+
+      } else {
+        // --- 1. ATTEMPT SIGN UP VIA SUPABASE ---
+        let sessionToken: string | null = null;
+
+        try {
+          const { data, error: signUpError } = await supabase.auth.signUp({
+            email,
+            password,
+            options: {
+              data: { role: role, username: usernameOrEmail.trim() }
+            }
+          });
+
+          if (!signUpError && data?.session?.access_token) {
+            sessionToken = data.session.access_token;
+          }
+        } catch (sbErr) {
+          console.warn("[Auth] Supabase client signup warning:", sbErr);
+        }
+
+        // --- 2. FALLBACK TO DIRECT BACKEND SIGNUP ---
+        if (!sessionToken) {
+          const backendRes = await fetch(apiUrl("/api/auth/signup/"), {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              username: usernameOrEmail.trim(),
+              password: password,
+              role: role
+            })
+          });
+
+          if (backendRes.ok) {
+            const data = await backendRes.json();
+            sessionToken = data.access_token;
+          } else {
+            const errData = await backendRes.json().catch(() => ({}));
+            throw new Error(errData.error || "Failed to create account.");
+          }
+        }
+
+        if (sessionToken) {
+          setMessage("Account created successfully! Redirecting...");
+          await syncProfileAndRedirect(sessionToken, role);
+        } else {
+          setMessage("Account created! You can now sign in.");
+          setAuthMode("signin");
         }
       }
     } catch (err: any) {
@@ -132,14 +172,6 @@ export default function LoginPage() {
     } finally {
       setLoading(false);
     }
-  };
-
-  const handleQuickAdmin = () => {
-    setUsernameOrEmail("admin");
-    setPassword("admin123");
-    setRole("student");
-    setError(null);
-    setMessage("Admin credentials filled! Click 'Sign In' below.");
   };
 
   const handleGoogleLogin = async () => {
@@ -184,21 +216,6 @@ export default function LoginPage() {
 
         {/* Card Container */}
         <div className="bg-white border border-slate-200 rounded-2xl p-7 shadow-lg">
-          
-          {/* Quick Admin Fill Helper Banner */}
-          <div className="mb-6 p-3 bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200 rounded-xl flex items-center justify-between">
-            <div className="flex items-center gap-2 text-xs text-blue-900 font-semibold">
-              <Sparkles className="w-4 h-4 text-blue-600 flex-shrink-0" />
-              <span>Admin Demo: <strong>admin</strong> / <strong>admin123</strong></span>
-            </div>
-            <button
-              type="button"
-              onClick={handleQuickAdmin}
-              className="px-2.5 py-1 text-xs font-bold text-blue-700 bg-white hover:bg-blue-100 border border-blue-300 rounded-lg transition-colors shadow-2xs"
-            >
-              Fill Credentials
-            </button>
-          </div>
 
           {/* Mode Tabs (Sign In / Sign Up) */}
           <div className="flex bg-slate-100 p-1 rounded-xl mb-6">

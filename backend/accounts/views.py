@@ -150,3 +150,140 @@ def verify_otp(request):
             }
         })
     return Response({"error": "Failed to sync session"}, status=500)
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def login_view(request):
+    """
+    Direct username/email and password login.
+    Authenticates against Django User and returns valid JWT access token.
+    """
+    username_or_email = (request.data.get('username') or request.data.get('email') or '').strip()
+    password = request.data.get('password', '')
+    role = request.data.get('role', 'student')
+
+    if not username_or_email or not password:
+        return Response({"error": "Username/email and password are required."}, status=400)
+
+    # 1. Check Django User database
+    user = User.objects.filter(username=username_or_email).first()
+    if not user and '@' in username_or_email:
+        user = User.objects.filter(email=username_or_email).first()
+    if not user and not '@' in username_or_email:
+        user = User.objects.filter(email=f"{username_or_email.lower()}@sprinthire.com").first()
+
+    if user and user.check_password(password):
+        profile, _ = Profile.objects.get_or_create(user=user)
+        if role and profile.role != role:
+            profile.role = role
+            profile.save()
+
+        secret = getattr(settings, 'SUPABASE_JWT_SECRET', None) or 'sprinthire-jwt-secret-key'
+        payload = {
+            'sub': str(user.username),
+            'email': user.email or f"{user.username}@sprinthire.com",
+            'role': 'authenticated',
+            'exp': int((timezone.now() + timedelta(days=30)).timestamp())
+        }
+        token = jwt.encode(payload, secret, algorithm='HS256')
+
+        return Response({
+            "access_token": token,
+            "user": {
+                "id": user.username,
+                "email": user.email,
+                "role": profile.role,
+                "full_name": profile.full_name or user.username
+            }
+        })
+
+    # 2. Try Supabase REST auth fallback
+    supabase_url = getattr(settings, 'SUPABASE_URL', '')
+    supabase_key = getattr(settings, 'SUPABASE_KEY', '')
+    if supabase_url and supabase_key:
+        email = username_or_email if '@' in username_or_email else f"{username_or_email.lower()}@sprinthire.com"
+        auth_url = f"{supabase_url.rstrip('/')}/auth/v1/token?grant_type=password"
+        headers = {"apikey": supabase_key, "Content-Type": "application/json"}
+        try:
+            sb_res = requests.post(auth_url, json={"email": email, "password": password}, headers=headers, timeout=5)
+            if sb_res.status_code == 200:
+                data = sb_res.json()
+                sb_user = data.get('user', {})
+                d_user, _ = User.objects.get_or_create(username=sb_user.get('id', email), defaults={'email': email})
+                p, _ = Profile.objects.get_or_create(user=d_user)
+                if role:
+                    p.role = role
+                    p.save()
+                return Response({
+                    "access_token": data.get('access_token'),
+                    "user": {
+                        "id": d_user.username,
+                        "email": email,
+                        "role": p.role
+                    }
+                })
+        except Exception as e:
+            print(f"[LoginView] Supabase fallback: {e}")
+
+    return Response({"error": "Invalid username or password."}, status=401)
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def signup_view(request):
+    """
+    Direct user registration with username/email and password.
+    """
+    username_or_email = (request.data.get('username') or request.data.get('email') or '').strip()
+    password = request.data.get('password', '')
+    role = request.data.get('role', 'student')
+    full_name = request.data.get('full_name', '')
+
+    if not username_or_email or not password:
+        return Response({"error": "Username/email and password are required."}, status=400)
+
+    email = username_or_email if '@' in username_or_email else f"{username_or_email.lower()}@sprinthire.com"
+    username = username_or_email.split('@')[0] if '@' in username_or_email else username_or_email
+
+    if User.objects.filter(username=username).exists():
+        return Response({"error": "Username already taken."}, status=400)
+
+    user = User.objects.create_user(username=username, email=email, password=password)
+    profile, _ = Profile.objects.get_or_create(user=user)
+    profile.role = role
+    if full_name:
+        profile.full_name = full_name
+    profile.save()
+
+    secret = getattr(settings, 'SUPABASE_JWT_SECRET', None) or 'sprinthire-jwt-secret-key'
+    payload = {
+        'sub': str(user.username),
+        'email': email,
+        'role': 'authenticated',
+        'exp': int((timezone.now() + timedelta(days=30)).timestamp())
+    }
+    token = jwt.encode(payload, secret, algorithm='HS256')
+
+    # Also register in Supabase in background
+    supabase_url = getattr(settings, 'SUPABASE_URL', '')
+    supabase_key = getattr(settings, 'SUPABASE_KEY', '')
+    if supabase_url and supabase_key:
+        try:
+            requests.post(
+                f"{supabase_url.rstrip('/')}/auth/v1/signup",
+                json={"email": email, "password": password},
+                headers={"apikey": supabase_key},
+                timeout=5
+            )
+        except Exception:
+            pass
+
+    return Response({
+        "access_token": token,
+        "user": {
+            "id": user.username,
+            "email": email,
+            "role": role,
+            "full_name": profile.full_name
+        }
+    }, status=201)
+
