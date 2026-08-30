@@ -102,26 +102,35 @@ def profile_view(request):
 @permission_classes([AllowAny])
 def login_view(request):
     """
-    Direct username/email and password login.
-    Authenticates against Django User and returns standard JWT access token.
+    Direct login using email (or username) and password.
+    Identifies the user primarily by email.
     """
-    username_or_email = (request.data.get('username') or request.data.get('email') or '').strip()
+    identifier = (request.data.get('email') or request.data.get('username') or '').strip()
     password = request.data.get('password', '')
     role = request.data.get('role')
 
-    if not username_or_email or not password:
-        return Response({"error": "Username/email and password are required."}, status=400)
+    if not identifier or not password:
+        return Response({"error": "Email and password are required."}, status=400)
 
-    # 1. Lookup user by username or email (case-insensitive)
-    user = User.objects.filter(username__iexact=username_or_email).first()
+    # 1. Lookup user primarily by email, fallback to username
+    user = User.objects.filter(email__iexact=identifier).first()
     if not user:
-        user = User.objects.filter(email__iexact=username_or_email).first()
-    if not user and '@' not in username_or_email:
-        # Fallback check for domain appended format
-        user = User.objects.filter(email__iexact=f"{username_or_email.lower()}@sprinthire.com").first()
+        user = User.objects.filter(username__iexact=identifier).first()
+    if not user and '@' not in identifier:
+        user = User.objects.filter(email__iexact=f"{identifier.lower()}@sprinthire.com").first()
 
-    if not user or not user.check_password(password):
-        return Response({"error": "Invalid username or password."}, status=401)
+    if not user:
+        return Response({
+            "error": "No account found with this email. Please sign up to create one.",
+            "code": "USER_NOT_FOUND",
+            "email": identifier if '@' in identifier else ""
+        }, status=404)
+
+    if not user.check_password(password):
+        return Response({
+            "error": "Incorrect password. Please verify and try again.",
+            "code": "INVALID_PASSWORD"
+        }, status=401)
 
     if not user.is_active:
         return Response({"error": "This account is currently disabled."}, status=403)
@@ -148,42 +157,51 @@ def login_view(request):
 @permission_classes([AllowAny])
 def signup_view(request):
     """
-    Direct user registration with username, email, and password.
-    Creates Django User, Profile, and role profiles, and returns JWT access token.
+    Direct user registration with Email, Password (mandatory unique identifiers)
+    and Username (for mentioning/display in app).
     """
-    username = (request.data.get('username') or '').strip()
     email = (request.data.get('email') or '').strip().lower()
     password = request.data.get('password', '')
-    role = request.data.get('role', 'student')
+    username = (request.data.get('username') or '').strip()
     full_name = (request.data.get('full_name') or '').strip()
+    role = request.data.get('role', 'student')
 
-    # Validation
-    if not username:
-        return Response({"error": "Username is required."}, status=400)
+    # 1. Mandatory Email Validation
+    if not email:
+        return Response({"error": "Email is required."}, status=400)
+    if '@' not in email or '.' not in email.split('@')[-1]:
+        return Response({"error": "Please enter a valid email address."}, status=400)
+
+    # Check for existing email (unique identifier)
+    if User.objects.filter(email__iexact=email).exists():
+        return Response({
+            "error": "You already have an account with this email address.",
+            "code": "USER_ALREADY_EXISTS",
+            "email": email
+        }, status=400)
+
+    # 2. Mandatory Password Validation
     if not password:
         return Response({"error": "Password is required."}, status=400)
     if len(password) < 6:
         return Response({"error": "Password must be at least 6 characters long."}, status=400)
 
-    # If email wasn't explicitly provided but username has @, split/derive
-    if '@' in username and not email:
-        email = username.lower()
+    # 3. Username for mentioning & in-app display
+    if not username:
+        # Auto-derive from email prefix if omitted
         username = email.split('@')[0]
-    elif not email:
-        email = f"{username.lower()}@sprinthire.com"
 
-    # Sanitize username (alphanumeric, _, -, .)
+    # Clean username for Django username field
     clean_username = re.sub(r'[^a-zA-Z0-9_.-]', '', username)
     if not clean_username:
-        clean_username = f"user_{random.randint(1000, 9999)}"
+        clean_username = email.split('@')[0]
 
-    # Check for existing username
-    if User.objects.filter(username__iexact=clean_username).exists():
-        return Response({"error": f"Username '{clean_username}' is already taken. Please choose another."}, status=400)
-
-    # Check for existing email
-    if User.objects.filter(email__iexact=email).exists():
-        return Response({"error": "An account with this email address already exists."}, status=400)
+    # Ensure Django username uniqueness behind the scenes
+    base_username = clean_username
+    counter = 1
+    while User.objects.filter(username__iexact=clean_username).exists():
+        clean_username = f"{base_username}_{counter}"
+        counter += 1
 
     # Create Django User
     user = User.objects.create_user(
@@ -192,8 +210,10 @@ def signup_view(request):
         password=password
     )
 
-    if full_name:
-        parts = full_name.split(' ', 1)
+    display_name = full_name or username
+
+    if display_name:
+        parts = display_name.split(' ', 1)
         user.first_name = parts[0]
         user.last_name = parts[1] if len(parts) > 1 else ""
         user.save()
@@ -202,7 +222,7 @@ def signup_view(request):
     profile = Profile.objects.create(
         user=user,
         role=role if role in ['student', 'company'] else 'student',
-        full_name=full_name or clean_username
+        full_name=display_name
     )
 
     # Create role profile

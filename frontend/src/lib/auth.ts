@@ -17,16 +17,16 @@ export interface AuthSession {
 }
 
 export interface LoginCredentials {
-  username?: string;
-  email?: string;
+  email: string;
   password: string;
+  username?: string;
   role?: "student" | "company";
 }
 
 export interface SignupData {
-  username: string;
-  email?: string;
+  email: string;
   password: string;
+  username: string;
   role: "student" | "company";
   full_name?: string;
 }
@@ -120,7 +120,10 @@ export async function loginApi(credentials: LoginCredentials): Promise<AuthSessi
   const data = await res.json().catch(() => ({}));
 
   if (!res.ok) {
-    throw new Error(data.error || data.detail || "Invalid credentials.");
+    const err: any = new Error(data.error || data.detail || "Invalid credentials.");
+    err.code = data.code;
+    err.data = data;
+    throw err;
   }
 
   const session: AuthSession = {
@@ -145,7 +148,10 @@ export async function signupApi(signupData: SignupData): Promise<AuthSession> {
   const data = await res.json().catch(() => ({}));
 
   if (!res.ok) {
-    throw new Error(data.error || data.detail || "Failed to create account.");
+    const err: any = new Error(data.error || data.detail || "Failed to create account.");
+    err.code = data.code;
+    err.data = data;
+    throw err;
   }
 
   const session: AuthSession = {
