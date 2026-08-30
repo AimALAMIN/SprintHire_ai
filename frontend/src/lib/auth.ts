@@ -26,7 +26,7 @@ export interface LoginCredentials {
 export interface SignupData {
   email: string;
   password: string;
-  username: string;
+  username?: string;
   role: "student" | "company";
   full_name?: string;
 }
