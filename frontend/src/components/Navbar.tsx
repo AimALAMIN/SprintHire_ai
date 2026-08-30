@@ -4,29 +4,23 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
-import { LayoutDashboard, Mic, Briefcase, GraduationCap, UserCircle, ChevronDown, LogOut } from "lucide-react";
-import { supabase } from "@/lib/supabase";
+import { LayoutDashboard, Mic, Briefcase, GraduationCap, UserCircle } from "lucide-react";
+import { getAuthUser, logout } from "@/lib/auth";
 
 export default function Navbar() {
     const pathname = usePathname();
     const router = useRouter();
     const [userEmail, setUserEmail] = useState<string | null>(null);
-    const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
 
     useEffect(() => {
-        const checkUser = async () => {
-            const { data: { session } } = await supabase.auth.getSession();
-            if (session) {
-                setUserEmail(session.user.email || "User");
-            }
-        };
-        checkUser();
+        const user = getAuthUser();
+        if (user) {
+            setUserEmail(user.email || user.username || "User");
+        }
     }, []);
 
-    const handleSignOut = async () => {
-        await supabase.auth.signOut();
-        setUserEmail(null);
-        router.push("/login");
+    const handleSignOut = () => {
+        logout("/login");
     };
 
     const isActive = (path: string) => {
@@ -35,7 +29,7 @@ export default function Navbar() {
     };
 
     return (
-        <nav className="sticky top-0 z-50 w-full bg-white/80 backdrop-blur-md border-b border-slate-200 shadow-sm">
+        <nav className="sticky top-0 z-50 w-full bg-white/80 backdrop-blur-md border-b border-slate-200 shadow-xs">
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
                 <div className="flex justify-between items-center h-16">
                     <div className="flex items-center gap-8">
@@ -109,13 +103,13 @@ export default function Navbar() {
                             <>
                                 <button
                                     onClick={handleSignOut}
-                                    className="px-5 py-2.5 text-sm font-bold text-red-600 hover:bg-red-50 rounded-xl transition-colors"
+                                    className="px-5 py-2.5 text-sm font-bold text-red-600 hover:bg-red-50 rounded-xl transition-colors cursor-pointer"
                                 >
                                     Sign Out
                                 </button>
                                 <Link
                                     href="/student/profile"
-                                    className="px-6 py-2.5 bg-blue-600 text-white rounded-xl text-sm font-bold hover:bg-blue-700 transition-all shadow-sm hover:shadow-md active:scale-95"
+                                    className="px-6 py-2.5 bg-blue-600 text-white rounded-xl text-sm font-bold hover:bg-blue-700 transition-all shadow-xs hover:shadow-md active:scale-95"
                                 >
                                     My Dashboard
                                 </Link>
@@ -130,7 +124,7 @@ export default function Navbar() {
                                 </Link>
                                 <Link
                                     href="/login"
-                                    className="px-6 py-2.5 bg-blue-600 text-white rounded-xl text-sm font-bold hover:bg-blue-700 transition-all shadow-sm hover:shadow-md active:scale-95"
+                                    className="px-6 py-2.5 bg-blue-600 text-white rounded-xl text-sm font-bold hover:bg-blue-700 transition-all shadow-xs hover:shadow-md active:scale-95"
                                 >
                                     Sign Up
                                 </Link>

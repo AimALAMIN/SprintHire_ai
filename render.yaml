@@ -15,12 +15,10 @@ services:
         value: "3.11.9"
       - key: DATABASE_URL
         sync: false # Enter your Supabase PostgreSQL connection pooler string
-      - key: SUPABASE_URL
-        sync: false
-      - key: SUPABASE_KEY
-        sync: false
-      - key: SUPABASE_JWT_SECRET
-        sync: false
+      - key: JWT_SECRET_KEY
+        generateValue: true
+      - key: JWT_EXPIRATION_DAYS
+        value: "30"
       - key: GEMINI_API_KEY
         sync: false
       - key: GEMINI_MODEL
@@ -40,9 +38,5 @@ services:
     envVars:
       - key: NODE_VERSION
         value: "20.18.0"
-      - key: NEXT_PUBLIC_SUPABASE_URL
-        sync: false
-      - key: NEXT_PUBLIC_SUPABASE_ANON_KEY
-        sync: false
       - key: NEXT_PUBLIC_API_URL
         sync: false # e.g. https://sprinthire-backend.onrender.com

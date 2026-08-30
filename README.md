@@ -1,139 +1,128 @@
 # SprintHire 🚀
 
-**SprintHire** is a next-generation, AI-driven recruitment and career preparation platform. It provides candidates with real-time feedback on their resumes by mapping their skills against target job descriptions and will soon feature an autonomous voice-driven technical interview engine.
-
-Our goal is to standardize the hiring process, strip out bias, and let candidates know exactly where their skills align with industry standards before they ever step into a real interview.
+**SprintHire** is a next-generation, AI-driven recruitment and career preparation platform. It provides candidates with real-time feedback on their resumes by mapping their skills against target job descriptions, an autonomous voice-driven technical interview engine, coding assessments, and personalized learning roadmaps.
 
 ---
 
 ## 🌟 Key Features
-- **Modern Architecture:** A decoupled codebase with a Next.js (React) Frontend and a robust Python (Django) Backend API.
-- **Secure Authentication:** End-to-end user authentication and session management powered by **Supabase**.
-- **Resume Portal & AI Gap Analysis:** Drag-and-drop a PDF resume, paste a Job Description, and let the **Google Gemini Pro** model analyze your strengths, partial matches, and critical gaps in real time.
-- **Unified Sidebar UI:** A clean, professional SaaS aesthetic built with Tailwind CSS, featuring persistent sidebar navigation, profile management, and fully mobile-responsive layouts.
-- **Future Integration:** Foundations laid for an interactive, voice-first technical interview engine. 
+- **Modern Decoupled Architecture:** Next.js (React) Frontend + Python (Django REST Framework) Backend API.
+- **Custom JWT Authentication:** Fast, standalone HS256 JWT-based authentication system managed directly by the Django backend and stored in PostgreSQL (no third-party auth service dependencies).
+- **PostgreSQL Database:** Powered by Supabase PostgreSQL for relational data storage and connection pooling.
+- **Resume Portal & AI Gap Analysis:** Drag-and-drop PDF resume analysis powered by **Google Gemini** with real-time scoring and ATS recommendations.
+- **AI-Powered Technical Interviews:** Voice and text interviews with automated feedback and transcription.
+- **Candidate & Recruiter Portals:** Dedicated role-based dashboards for Students/Candidates and Companies/Recruiters.
 
 ---
 
 ## 🛠️ Technology Stack
 
 **Frontend**
-- **Framework:** Next.js 15 (React)
+- **Framework:** Next.js (React)
 - **Styling:** Tailwind CSS 
 - **Icons:** Lucide React
-- **Auth Client:** `@supabase/supabase-js`
+- **Auth Management:** Custom JWT Client (`lib/auth.ts`)
 
 **Backend**
 - **Framework:** Django & Django REST Framework (DRF)
-- **PDF Parser:** `PyPDF2`
-- **AI Engine:** Google Generative AI (`google-generativeai`)
-- **Authentication Validation:** `PyJWT` (verifying Supabase Tokens)
+- **Authentication:** Custom HS256 JWT Authentication (`CustomJWTAuthentication`)
+- **PDF Parser:** `PyPDF2` / `PyMuPDF`
+- **AI Engine:** Google Generative AI (`google-genai` / Gemini)
+- **Database ORM:** Django ORM with `psycopg2-binary` & `dj-database-url`
 
 **Infrastructure**
-- **Database / Auth:** Supabase (PostgreSQL)
+- **Database:** Supabase PostgreSQL (`DATABASE_URL`)
+- **Hosting:** Render (Django Web Service + Next.js Web Service)
 
 ---
 
 ## ⚙️ Prerequisites
 
-Before you begin, ensure you have the following installed on your local machine:
 1. **Python** (v3.10 or higher)
 2. **Node.js** (v18 or higher) and `npm`
-3. A **Supabase** account and a newly created project.
+3. A **Supabase PostgreSQL** database connection string (`DATABASE_URL`).
 4. A **Google Gemini API Key** (from Google AI Studio).
 
 ---
 
 ## 🚀 Installation & Setup Guide
 
-The project is split into two main directories: `/frontend` and `/backend`. You must set up and run both simultaneously.
-
 ### 1. Backend Setup (Django)
 
 1. Open your terminal and navigate to the backend directory:
    ```bash
-   cd SprintHire_ai/backend
+   cd backend
    ```
-2. Create and activate a Python virtual environment using `uv`:
+2. Activate your virtual environment:
    ```bash
-   uv venv
-   
-   # For Windows:
-   .\.venv\Scripts\activate
-   # For macOS/Linux:
    source .venv/bin/activate
    ```
-3. Install the required Python dependencies using `uv pip`:
+3. Install dependencies:
    ```bash
-   uv pip install -r requirements.txt
+   pip install -r requirements.txt
    ```
-4. Create a `.env` file in the root of the `backend` directory (alongside `manage.py`) and add your API keys:
+4. Configure `.env` in `backend/`:
    ```env
    DEBUG=True
    SECRET_KEY=your-django-secret-key-here
    
-   # Supabase Keys (Find these in Project Settings -> API)
-   SUPABASE_URL=your-supabase-project-url
-   SUPABASE_KEY=your-supabase-anon-key
+   # Supabase PostgreSQL Database URL
+   DATABASE_URL=postgresql://postgres:[PASSWORD]@db.[PROJECT_REF].supabase.co:5432/postgres
+   DB_SSL_REQUIRE=True
    
-   # Supabase JWT Secret (Find in Project Settings -> API -> JWT Settings)
-   SUPABASE_JWT_SECRET=your-supabase-jwt-secret
+   # Custom JWT Settings
+   JWT_SECRET_KEY=your-jwt-secret-key-or-same-as-secret-key
+   JWT_EXPIRATION_DAYS=30
    
    # Google Gemini API
    GEMINI_API_KEY=your-gemini-api-key
+   GEMINI_MODEL=gemini-3.5-flash-lite
+   
+   # Allowed Hosts & Frontend URL for CORS
+   ALLOWED_HOSTS=localhost,127.0.0.1,.onrender.com
+   FRONTEND_URL=http://localhost:3000
    ```
 5. Apply database migrations:
    ```bash
    python manage.py migrate
    ```
-6. Start the Django development server:
+6. Seed the default admin user:
+   ```bash
+   python manage.py seed_admin
+   ```
+7. Start the Django development server:
    ```bash
    python manage.py runserver
    ```
-   *The backend will now be running at `http://localhost:8000`.*
+   *The backend will run at `http://127.0.0.1:8000`.*
 
 ---
 
 ### 2. Frontend Setup (Next.js)
 
-1. Open a **new, separate terminal** and navigate to the frontend directory:
+1. Open a new terminal and navigate to the frontend directory:
    ```bash
-   cd SprintHire_ai/frontend
+   cd frontend
    ```
-2. Install the Node.js dependencies:
+2. Install dependencies:
    ```bash
    npm install
    ```
-3. Create a `.env.local` file in the root of the `frontend` directory and provide your Supabase public keys:
+3. Configure `.env.local` in `frontend/`:
    ```env
-   NEXT_PUBLIC_SUPABASE_URL=your-supabase-project-url
-   NEXT_PUBLIC_SUPABASE_ANON_KEY=your-supabase-anon-key
+   NEXT_PUBLIC_API_URL=http://127.0.0.1:8000
    ```
 4. Start the Next.js development server:
    ```bash
    npm run dev
    ```
-   *The frontend will now be running at `http://localhost:3000`.*
+   *The frontend will run at `http://localhost:3000`.*
 
 ---
 
-## 🏃‍♂️ How to Run the App Locally
+## 🔒 Authentication API Reference
 
-Whenever you want to run SprintHire locally, you need to start **both** servers:
-
-**Terminal 1 (Backend):**
-```powershell
-cd SprintHire_ai/backend
-.\.venv\Scripts\activate
-python manage.py runserver
-```
-
-**Terminal 2 (Frontend):**
-```powershell
-cd SprintHire_ai/frontend
-npm run dev
-```
-
-Once both are running, open your web browser and navigate to **[http://localhost:3000](http://localhost:3000)**. 
-
-Sign up for a new account using the login page to access the Resume Portal and Sidebar!
+- `POST /api/auth/login/`: Authenticates username/email and password, returns `{ access_token, user }`.
+- `POST /api/auth/signup/`: Registers a new user, creates role profiles, and returns `{ access_token, user }`.
+- `GET /api/auth/me/`: Returns current authenticated user and profile metadata.
+- `GET / PUT / POST /api/auth/profile/`: Reads or updates user personal info and avatar.
+- `POST /api/auth/request-otp/` & `POST /api/auth/verify-otp/`: Direct email OTP login support.

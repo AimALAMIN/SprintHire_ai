@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
-import { supabase } from "@/lib/supabase";
+import { getAuthToken, getAuthUser, logout } from "@/lib/auth";
 import {
     LayoutDashboard,
     Building2,
@@ -25,29 +25,18 @@ export default function CompanySidebarLayout({ children }: { children: React.Rea
     const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
 
     useEffect(() => {
-        const checkUser = async () => {
-            const { data: { session } } = await supabase.auth.getSession().catch(() => ({ data: { session: null } }));
-            const localToken = typeof window !== 'undefined' ? localStorage.getItem("sprinthire_token") : null;
-            
-            if (!session && !localToken) {
-                router.push("/login");
-            } else {
-                setUserEmail(session?.user?.email || (typeof window !== 'undefined' ? localStorage.getItem("sprinthire_email") : null) || "Company User");
-            }
-        };
-        checkUser();
+        const token = getAuthToken();
+        const user = getAuthUser();
+        
+        if (!token) {
+            router.push("/login");
+        } else {
+            setUserEmail(user?.email || user?.username || "Company User");
+        }
     }, [router]);
 
-    const handleSignOut = async () => {
-        try {
-            await supabase.auth.signOut();
-        } catch (e) {}
-        if (typeof window !== 'undefined') {
-            localStorage.removeItem("sprinthire_token");
-            localStorage.removeItem("sprinthire_email");
-            localStorage.removeItem("sprinthire_user");
-        }
-        router.push("/login");
+    const handleSignOut = () => {
+        logout("/login");
     };
 
     const isActive = (path: string) => pathname === path || pathname.startsWith(path + "/");
